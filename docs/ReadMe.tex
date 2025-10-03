@@ -1,0 +1,749 @@
+\documentclass[nopacs, nodate, nofootinbib]{revtex4}
+\usepackage[parfill]{parskip}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\lstset{ %
+  language=C++,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{green!40!black}\itshape,
+  stringstyle=\color{orange},
+  showstringspaces=false,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  frame=single,
+  breaklines=true,
+  tabsize=2,
+  captionpos=b
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1em}
+
+
+% add some vertical space before \paragraph headings
+\usepackage{titlesec}
+\newlength{\paragraphprevgap}
+\setlength{\paragraphprevgap}{10.0pt} % adjust this value to change the space before \paragraph
+\titlespacing*{\paragraph}{0em}{\paragraphprevgap}{0.25em}
+\begin{document}
+\section*{\textbf{\large{General Auxiliary field QMC code}}}
+
+
+
+
+\section{Introduction}
+The aim of this code is to provide a convenient framework for running QMC simulations of any quantum system described by a general combination of two-fermion (tight-binding) terms and four-fermion interaction terms, with the possibility of subsequent inclusion of dynamical bosonic fields (e.g., gauge fields or phonons). Human-readable text input files specify the system’s geometry as well as hoppings and interactions. Geometry of the system can be irregular and not possess any translational or rotational symmetry, albeit translational symmetry can be taken into account in the input files to simplify them and improve their readability. Separate files define both equal-time observables and time-displaced correlators. Observables can be also specified as general expressions in terms of fermionic creation and annihilation operators, using the internally implemented algebra of these operators overloading all necessary arithmetics.
+
+An additional advantage is that the input format closely resembles the one used by DFT codes, such as wannier90, for the output representing band-structure information. As a result, information about the system can be transferred efficiently between DFT and QMC codes via a simple and straightforward transformations of the data between two closely related formats.
+
+The current version of this documentation includes:
+\begin{itemize}
+\setlength\itemsep{0.2em}
+\renewcommand\labelitemi{--}
+\item description of the input for the tight-binding (two-fermion) part of the Hamiltonian,
+\item description of the input for the interaction terms in the Hamiltonian (general four-fermion interactions),
+\item description of the observables (equal-time and time-displaced correlators, both in separate files and using algebra of creation-annihilation operators),
+\item the most common options for running a QMC simulation,
+\item brief description of the output files and an example of postprocessing.
+\end{itemize}
+
+
+\section{Description of Hamiltonian}
+
+
+\subsection{\textbf{General notation.}}
+The underlying elementary object is the \textbf{orbital}, i.e. the electronic state, which can host, in case of $SU(2)$, both spin-up and spin-down electrons. 
+\textbf{Spin} can be represented by index $\sigma=0,1,\dots,M-1$ for the case of $SU(M)$ symmetry (not implemented yet in the current version of the code).
+On the next abstraction level comes the \textbf{unit cell}. Each unit cell consists of $N$ regular orbitals, repeated in all unit cells forming the lattice.
+Thus, the full - periodic - lattice structure is merely a repetition of the unit cell in 2D along two unit cell vectors $\vec a_1$ and $\vec a_2$.
+Therefore, each unit cell can be identified by the \textbf{unit cell vector}
+\begin{equation}
+    \vec R(n_1,n_2) = n_1 \vec a_1 + n_2 \vec a_2, \quad n_1, n_2\in \mathbb{Z}.
+\end{equation}
+In total there are $L_1$ unit cells in $\vec a_1$ direction and $L_2$ unit cells in $\vec a_2$ direction, thus $\mathcal{N} = L_1 \times L_2$ unit cells in total.
+
+
+Furthermore, any arbitrary number of \textbf{adatom orbitals} $N_a$ can be placed in a unit cell. 
+Note, that their number can vary from unit cell to unit cell.
+We thus use the following indexing scheme for orbitals:
+\begin{equation}
+\mu = 0, 1, \ldots, N-1 \quad \text{for regular (repeated) orbitals}, \quad \mu = N, N+1, \ldots, N+N_a-1 \quad \text{for adatom orbitals}.
+\end{equation}
+This feature can be used to construct basically any collection of orbitals, not even forming a regular lattice. E.g. in order to create a model for a large molecule, one can set up both $L_1$ and $L_2$ to 1  and add adatom orbitals in this single unit cell to describe the whole molecule. 
+
+
+Any repeated orbital and any adatom orbital can be declared \textbf{vacant}, which means, that it does not host any electronic state at all.
+Hence, any hoppings to and from this orbital, as well as any interactions (see below) involving this orbital are set to zero automatically.
+In order to make it more user-friendly, vacancy is realized as an additional attribute in the \textit{geometry} file. 
+Thus, the user does not need to adjust the \textit{hoppings} and \textit{interaction} files manually.\footnote{This means that the user should not e.g. subtract the number of vacancies from $N$ or $N_a(x,y)$ while enumerating the orbitals for hoppings or interactions; this bookkeeping is done inside the input routine automatically. 
+The vacancy attribute has the highest priority, i.e. hoppings and interactions involving vacant orbitals are set to zero even if they were nonzero in the input files.}\\
+
+
+\textbf{To summarize:} We have a $2D$ lattice, which contains $\mathcal{N} = L_1 \times L_2$ unit cells.
+The electronic state hosted on some orbital of this lattice is fully characterized by
+\begin{itemize}
+    \item two integers $\vec R = (x,y)$. This is used as a unit cell super-index $\vec R$; 
+    \item an integer index $\mu$ inside the unit cell, running from 0 to $N+N_a(\vec R)-1$, where $N_a(\vec R)$ is number of adatom orbitals in the current unit cell (zero by default). 
+    \item a spin index: $\sigma=0,\, 1,\ldots,M-1$ for $SU(M)$ symmetry (currently realized only for SU(2) symmetry group).
+\end{itemize}
+Thus, e.g. an arbitrary annihilation operator with all its indices can be written as $\hat a_{\vec R, \mu, \sigma}$. 
+Note, that $\mu$ index covers both repeated orbitals and adatom orbitals.\\
+
+
+
+\subsection{\textbf{Hoppings.}}
+Hoppings are characterized by indexes of orbitals, which they connect, and complex number for hopping integral. 
+All hoppings are divided into two classes: regular ones, which are repeated in each unit cell; and irregular, which are not repeated. 
+The latter ones can be used e.g. to describe hoppings to adatom orbitals or as pinning fields. 
+It is enough to describe regular hoppings only at one unit cell, while irregular hoppings need individual description. 
+Irregular hoppings have higher priority, in a sense that if an irregular hopping connects some orbitals, 
+which are already connected by a regular one, irregular hoppings overrides the regular. All hoppings (both regular and irregular ones) to orbitals declared as vacant are set to zero automatically. \\  
+
+\subsection{\textbf{Interactions.}}
+Interactions are assumed to have the following form:
+\begin{equation}
+\hat H_{I}= \frac{1}{2} \sum_{i,j}^{N_I} U_{i,j} \hat A_i \hat A_j
+\label{eq:H_I}
+\end{equation}
+where operators $\hat A_i=c_i \hat a^\dag_{\vec R_1(i), \mu_1(i), \sigma_1(i)} \hat a_{\vec R_2(i), \mu_2(i), \sigma_2(i)} + \bar {c_i} \hat a^\dag_{\vec R_2(i), \mu_2(i), \sigma_2(i)} \hat a_{\vec R_1(i), \mu_1(i), \sigma_1(i)} + b_i$ are elementary fermionic bilinears with complex coefficients $c_i$ and real shifts $b_i$. U is complex-valued hermitian matrix. Similar to hoppings, interaction terms are divided into regular ones, which are repeated in all unit cells and irregular ones, which are not repeated, and should be described individually. Input routine can subsequently diagonalize the $U$ matrix to convert the interaction term into sum of squares automatically, or alternatively, it can work with the interaction matrix without diagonalization, using Hubbard-Stratonovich (HS) transformation on the basis of multi-dimensional Gaussian integral. 
+
+Sometimes it is advantageous to separate interaction terms into groups to be dealt with by different versions of HS transformation. This feature provides an additional flexibility, since different auxiliary fields sometimes lead to substantially different statistical fluctuations of observables in Monte Carlo process. 
+
+\begin{quote}
+\small
+\textbf{Example: Hubbard interaction :}  
+\begin{equation}
+H_{Hub.}= U \sum_{\vec R, \mu} \hat {\tilde n}_{\vec R, \mu, \uparrow} \hat {\tilde n}_{\vec R, \mu, \downarrow},
+\end{equation}
+where $\hat {\tilde n}_{\vec R, \mu, \uparrow}=\hat a^\dag_{\vec R, \mu, 0} \hat a_{\vec R, \mu, 0} - \frac{1}{2}$,   $\hat {\tilde n}_{\vec R, \mu, \downarrow}=\hat a^\dag_{\vec R, \mu, 1} \hat a_{\vec R, \mu, 1}-\frac{1}{2}$, can be rewritten as 
+\begin{equation}
+H_{Hub.}= \frac{\alpha U}{2} \sum_{\vec R, \mu} \left( \hat {\tilde n}_{\vec R, \mu, \uparrow} + \hat {\tilde n}_{\vec R, \mu, \downarrow} \right)^2 - \frac{(1-\alpha) U}{2} \sum_{\vec R, \mu} \left( \hat {\tilde n}_{\vec R, \mu, \uparrow} - \hat {\tilde n}_{\vec R, \mu, \downarrow} \right)^2,
+\end{equation} 
+where $\alpha=0...1$ is a free parameter. Both of these terms have exactly the same form as the  expression from eq. \ref{eq:H_I}:
+\begin{equation}
+\hat H_{Hub.}=\hat H_{I_1} + \hat H_{I_2},
+\end{equation}
+\begin{equation}
+\hat H_{I_1}= \frac{\alpha U}{2} \sum_{\vec R, \mu} \left( \hat {\tilde n}_{\vec R, \mu, \uparrow} \hat {\tilde n}_{\vec R, \mu, \uparrow} + 2 \hat {\tilde n}_{\vec R, \mu, \uparrow} \hat {\tilde n}_{\vec R, \mu, \downarrow} + \hat {\tilde n}_{\vec R, \mu, \downarrow} \hat {\tilde n}_{\vec R, \mu, \downarrow} \right), 
+\end{equation}
+\begin{equation}
+\hat H_{I_2}=  - \frac{(1-\alpha) U}{2} \sum_{\vec R, \mu} \left( \hat {\tilde n}_{\vec R, \mu, \uparrow} \hat {\tilde n}_{\vec R, \mu, \uparrow} - 2 \hat {\tilde n}_{\vec R, \mu, \uparrow} \hat {\tilde n}_{\vec R, \mu, \downarrow} + \hat {\tilde n}_{\vec R, \mu, \downarrow} \hat {\tilde n}_{\vec R, \mu, \downarrow} \right).
+\end{equation}
+
+$\hat H_{I_1}$ and $\hat H_{I_2}$ can then be assigned to different HS fields, thus creating effectively complex auxiliary field. 
+
+\end{quote}
+
+\vskip 1 cm
+
+At present, 3 versions of HS transformations are included in the code:
+\begin{enumerate}
+\item  Discrete Hubbard fields, coupled to full operator squares obtained after diagonalization of the $U$ matrix in (1):
+\begin{equation}
+\frac{1}{2} \sum U_{i,j}  \hat A_i \hat A_j =  \frac{1}{2}  \sum_{p=0}^{N_{\bar 0}} \lambda_p \left(\hat {Q^{R}_p}^2 + \hat {Q^{L}_p}^2 \right),
+\end{equation}
+where 
+\begin{equation}
+\hat Q^{R}_p=\sum_k \Re C^{(p)}_k \hat A_k, \,\,\, \hat Q^{I}_p=\sum_k \Im C^{(p)}_k \hat A_k,
+\end{equation}
+$N_{\bar 0}$ is the number of nonzero eigenvalues $\lambda_p$ of $U$ matrix, and   $C^{(p)}_k$ are corresponding eigenvectors. In practice, the sums for $\hat Q^{R}_p$ and  $\hat Q^{I}_p$ also take into account that some $C^{(p)}_k$ are zero.
+\item  Continuous Hubbard fields also coupled to full operator squares in the same manner as the discrete fields above. 
+\item  Continuous Hubbard fields using multi-dimensional Gaussian integral:
+\begin{equation}
+e^{-\frac{1}{2} \sum U_{i,j}  \hat A_i \hat A_j}=\int \prod_p d\Re z_p d\Im z_p e^{- \frac{1}{2} \sum _{n,m} \bar z_n U^{-1}_{n,m} z_m} e^{i \frac{1}{2} \sum_k (\bar z_k \hat A^\dag_k + z_k \hat  A_k)},
+\end{equation}
+if all eigenvalues of $U$ matrix are positive and 
+\begin{equation}
+e^{-\frac{1}{2} \sum U_{i,j}  \hat A_i \hat A_j}=\int \prod_p d\Re z_p d\Im z_p e^{\frac{1}{2} \sum _{n,m} \bar z_n U^{-1}_{n,m} z_m} e^{\frac{1}{2} \sum_k (\bar z_k \hat  A^\dag_k + z_k \hat  A_k)},
+\end{equation}
+if all eigenvalues of $U$ matrix are negative.
+
+\end{enumerate}
+
+
+Not yet included, but should be included in the future: 
+\begin{enumerate}
+\item  Interactions directly written as sum of squares:
+\begin{equation}
+\hat H_{I}= \frac{1}{2} \sum_{i}^{N_I} U_{i} \hat B_i^2,
+\end{equation}
+where $\hat B_i$ is a fermionic bilinear.
+\item Dynamical bosonic fields e.g. phonons and gauge fields. 
+\end{enumerate}
+
+The code can work with any combination of the three types of auxiliary fields within a single simulation. This means that the user may choose to employ only one type (e.g., discrete fields), a combination of the discrete type with one of the two continuous types, a combination of the two continuous types, or all three types simultaneously.
+
+\textbf{To summarize:} the description of the Hamiltonian should consist of at least three files:
+
+\begin{itemize}
+\item \textbf{Geometry of the lattice} — contains information about the number of unit cells, the location and number of orbitals within each unit cell, and the number and positions of adatoms and vacancies.
+\item \textbf{Hoppings} — specifies both the regular hoppings (repeated in each unit cell) and any irregular hoppings.
+\item \textbf{Interactions} — one or more files describing the interaction terms in the Hamiltonian, with a separate file for each of the three types of auxiliary fields.
+\end{itemize}
+
+
+\newpage
+\subsection{\textbf{Example.}}
+Below we give an example of these input files corresponding to a simulation of $18 \times 18$ honeycomb  lattice of hexagonal Boron Nitride (hBN) (thus 2 orbitals in unit cell) with two hydrogen adatoms and one vacancy. Interactions consist of Hubbard terms, equal for B and N atoms, but weaker for H atoms.
+
+\vskip 1 cm
+
+The file describing the lattice geometry is shown in Table~\ref{tb:geometry}.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.30\linewidth}p{0.60\linewidth}@{}}
+\hline
+Value(s) & Description \\
+\hline
+18\quad 18 & 2D lattice size \\
+0.000\quad 1.0\quad 0.0 & 3 unit cell vectors (cartesian coordinates) \\
+0.866\quad 0.5\quad 0.0 & \\
+0.000\quad 0.0\quad 1.0 & The third vector is added despite the system being 2D, in order to be able to place adatoms off the plane.\\
+\hline
+2 & \# of repeated orbitals ($\uparrow$ and $\downarrow$ states are present at each orbital) \\
+\hline
+0\quad 0.000\quad 0.0\quad 0.0 & Label, coordinates (in unit cell vectors) for each regular (repeating) orbital \\
+1\quad 0.666\quad -0.333\quad 0.0 & \\
+\hline
+\hline
+2 & \# of unit cells hosting adatoms \\
+\hline
+9\quad 9 & $ \vec R $ of the \textbf{first} cell hosting adatoms \\
+1 & \# of adatoms in this unit cell \\
+0\quad 0.0\quad 0.0\quad 1.0 & Label, coordinates (in unit cell vectors) of adatom(s) \\
+\hline
+9\quad 11 & $ \vec R $ of the \textbf{second} cell hosting adatoms \\
+1 & \# of adatoms in this unit cell \\
+0\quad 0.0\quad 0.0\quad 1.0 & Label, coordinates (in unit cell vectors) of adatom(s) \\
+\hline
+\hline
+1 & \# of vacancies \\
+0\quad 1\quad 1\quad 0 & for each vacancy — label, index $ \vec R $ of the cell, index $ \mu $ inside the cell \\
+\hline
+\end{tabular}
+\caption{Example of a lattice geometry definition for an $18 \times 18$ honeycomb hBN lattice (with two orbitals per unit cell), including two hydrogen adatoms and one vacancy. For an actual QMC run, comments and delimiting lines should be removed, and the file must be provided in plain text format.}
+\label{tb:geometry}
+\end{table}
+
+\vskip 1 cm
+
+Content of the file describing hoppings is shown in the the table \ref{tb:hoppings}. Regular hoppings correspond to the part of the Hamiltonian written as 
+\begin{equation}
+\hat H_{K, reg.}=  \sum_{\vec R}  \left( t \hat a^\dag_{\vec R, \mu_1, \sigma_1} \hat a_{\vec R + \vec \Delta, \mu_2, \sigma_2} + \bar t \hat a^\dag_{\vec R + \vec \Delta, \mu_2, \sigma_2} \hat a_{\vec R, \mu_1, \sigma_1} \right),
+\label{eq:reg_hop}
+\end{equation}
+where we repeat the same hopping term across the whole lattice. Irregular hoppings correspond to a single term each:
+\begin{equation}
+\hat H_{K, irreg.}= t \hat a^\dag_{\vec R, \mu_1, \sigma_1} \hat a_{\vec R+ \vec \Delta, \mu_2, \sigma_2}  + \bar t  \hat a^\dag_{\vec R+ \vec \Delta, \mu_2, \sigma_2} \hat a_{\vec R, \mu_1, \sigma_1}.
+\label{eq:irreg_hop}
+\end{equation}
+Notation for indexes and parameters is the same as in the table  \ref{tb:hoppings}. 
+
+\vskip 1 cm
+
+
+Format of the file describing interactions in shown in the table \ref{tb:interactions}. First section of the file describes regular interaction terms, which are repeated in each unit cell. Thus
+each line describes one sum
+\begin{equation}
+\hat H_{I, reg.}= \frac{1}{2} \left( U_i \sum_{\vec R} \hat A_{i,1} (\vec R) \hat A_{i,2} (\vec R) + \bar{U}_i \sum_{\vec R} \hat A_{i,2} (\vec R) \hat A_{i,1} (\vec R) \right),
+\label{eq:h_i_reg_nondiag}
+\end{equation}
+if the operators  $\hat A_{i,1}$ and $\hat A_{i,2}$ are different (where the second sum is added to keep the Hamiltonian explicitly hermitian) or  
+\begin{equation}
+\hat H_{I, reg.}= \frac{1}{2} U_i \sum_{\vec R} \hat A_{i,1} (\vec R) \hat A_{i,2} (\vec R) 
+\label{eq:h_i_reg_diag}
+\end{equation}
+ if these operators are the same (diagonal elements of matrix of interactions are not repeated).
+Operators  $\hat A_{i,1}$ and $\hat A_{i,2}$ are defined as: 
+\begin{equation}
+\hat A_{i,1}=c_{i,1} \hat a^\dag_{\vec R, \mu_1(i), \sigma_1(i)} \hat a_{\vec R + \vec \Delta_2(i), \mu_2(i), \sigma_2(i)} + h.c + b_{i,1}
+\end{equation}
+and
+\begin{equation}
+\hat A_{i,2}=c_{i,2} \hat a^\dag_{\vec R + \vec \Delta_3 (i), \mu_3(i), \sigma_3(i)} \hat a_{\vec R + \vec \Delta_4(i), \mu_4(i), \sigma_4(i)} + h.c + b_{i,2}
+\end{equation}
+Order of terms in each line (skipping the first number which can be used as a label):
+\begin{equation}
+\Re U_i \,\,\, \Im U_i   \,\,\,  \mu_1(i)  \,\,\, \sigma_1(i) \,\,\, \vec \Delta_2(i)  \,\,\, \mu_2(i) \,\,\,  \sigma_2(i) \,\,\,  \Re c_{i,1}  \,\,\,  \Im c_{i,1} \,\,\, b_{i,1} \,\,\, \vec \Delta_3 (i)  \,\,\, \mu_3(i)  \,\,\, \sigma_3(i)  \,\,\, \vec \Delta_4(i) \,\,\,  \mu_4(i)   \,\,\,  \sigma_4(i)    \,\,\,   \Re c_{i,2}  \,\,\,  \Im c_{i,2} \,\,\,  b_{i,2}
+\label{eq:reg_u_descr}
+\end{equation}
+One should be careful about possible repetitions of regular terms. For example, if a charge--charge interaction between nearest neighbors is defined for both shifts $+1$ and $-1$, it will appear twice in the interaction matrix. In this case, the interaction strength $U$ should either be rescaled by a factor of two, or only one type of shift (either $+1$ or $-1$) should be included in the interaction file.  
+
+Irregular terms are specified in a manner similar to Eqs.~\ref{eq:h_i_reg_nondiag} and \ref{eq:h_i_reg_diag}, with the only difference being that the sum over $\vec{R}$ is not performed. Instead, the initial unit cell $\vec{R}$ is set explicitly. The order of entries in each line describing an irregular interaction term is as follows:
+\begin{equation}
+\Re U_i \,\,\, \Im U_i   \,\,\, \vec R(i)  \,\,\,  \mu_1(i)  \,\,\, \sigma_1(i) \,\,\, \vec \Delta_2(i)  \,\,\, \mu_2(i) \,\,\,  \sigma_2(i) \,\,\,  \Re c_{i,1}  \,\,\,  \Im c_{i,1} \,\,\, b_{i,1} \,\,\, \vec \Delta_3 (i)  \,\,\, \mu_3(i)  \,\,\, \sigma_3(i)  \,\,\, \vec \Delta_4(i) \,\,\,  \mu_4(i)   \,\,\,  \sigma_4(i)    \,\,\,   \Re c_{i,2}  \,\,\,  \Im c_{i,2} \,\,\,  b_{i,2}
+\label{eq:irreg_u_descr}
+\end{equation}
+
+
+
+
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.35\linewidth}p{0.60\linewidth}@{}}
+\hline
+Value(s) & Description \\
+\hline
+\hline
+10 & number of regular hoppings (repeated in each unit cell) \\
+\hline
+\texttt{0  0 0 0 0 1 0 2.33 0.0} & regular hopping (index 0): label, $\mu_1$, $\sigma_1$, shift $\vec\Delta$, $\mu_2$, $\sigma_2$, $\Re t$, $\Im t$ (initial cell $\vec R$ runs over all unit cells) \\
+\texttt{1  0 1 0 0 1 1 2.33 0.0} & regular hopping (index 1): same format as above \\
+\texttt{2  0 0 -1 0 1 0 2.33 0.0} & regular hopping (index 2) \\
+\texttt{3  0 1 -1 0 1 1 2.33 0.0} & regular hopping (index 3) \\
+\texttt{4  0 0 -1 1 1 0 2.33 0.0} & regular hopping (index 4) \\
+\texttt{5  0 1 -1 1 1 1 2.33 0.0} & regular hopping (index 5) \\
+\texttt{6  1 0 0 0 1 0 5.0 0.0} & regular hopping (index 6) \\
+\texttt{7  1 1 0 0 1 1 5.0 0.0} & regular hopping (index 7) \\
+\texttt{8  0 0 0 0 0 0 -5.0 0.0} & regular hopping (index 8) \\
+\texttt{9  0 1 0 0 0 1 -5.0 0.0} & regular hopping (index 9) \\
+\hline
+\hline
+8 & number of irregular hoppings (NOT repeated in each unit cell) \\
+\hline
+\texttt{0  9 9 0 0 0 0 2 0 10.0 0.0} & irregular hopping (index 0): label, $\vec R$, $\mu_1$, $\sigma_1$, shift $\vec\Delta$, $\mu_2$, $\sigma_2$, $\Re c$, $\Im c$ \\
+\texttt{1  9 9 0 1 0 0 2 1 10.0 0.0} & irregular hopping (index 1) \\
+\texttt{2  9 9 2 0 0 0 2 0 -0.1 0.0} & irregular hopping (index 2) \\
+\texttt{3  9 9 2 1 0 0 2 1 -0.1 0.0} & irregular hopping (index 3) \\
+\texttt{4  9 11 0 0 0 0 2 0 10.0 0.0} & irregular hopping (index 4) \\
+\texttt{5  9 11 0 1 0 0 2 1 10.0 0.0} & irregular hopping (index 5) \\
+\texttt{6  9 11 2 0 0 0 2 0 -0.1 0.0} & irregular hopping (index 6) \\
+\texttt{7  9 11 2 1 0 0 2 1 -0.1 0.0} & irregular hopping (index 7) \\
+\hline
+\end{tabular}
+\caption{Hoppings: the first section of the file describes the regular hoppings, while the second section specifies the irregular hoppings. Each line corresponds to a sum in Eq.~\ref{eq:reg_hop} for regular hoppings, and to a term written in Eq.~\ref{eq:irreg_hop} for irregular hoppings.}
+\label{tb:hoppings}
+\end{table}
+
+
+
+
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.65\linewidth}p{0.35\linewidth}@{}}
+\hline
+Value(s) & Description \\
+\hline
+\hline
+6 & number of regular (repeated) terms in interaction \\
+\hline
+\texttt{0   	10.0 0.0   	0    	0   	0 0   	0   	0   	1.0 0.0	-0.5   	0 0   	0    	0   	0 0   	0   	0   	1.0 0.0	-0.5 } & regular interaction term (index 0): see eq. \ref{eq:reg_u_descr}  for the description of the entries in the line \\
+\texttt{1   	10.0 0.0   	0   	1   	0 0   	0   	1   	1.0 0.0	-0.5   	0 0   	0    	1   	0 0   	0   	1   	1.0 0.0	-0.5} & regular interaction term  (index 1)  \\
+\texttt{2   	10.0 0.0   	0    	0   	0 0   	0   	0   	1.0 0.0	-0.5   	0 0   	0    	1   	0 0   	0   	1   	1.0 0.0	-0.5} & regular interaction term  (index 2) \\
+\texttt{3   	10.0 0.0   	1    	0   	0 0   	1   	0   	1.0 0.0	-0.5   	0 0   	1   	0   	0 0   	1   	0   	1.0 0.0	-0.5 } & regular interaction term  (index 3) \\
+\texttt{4   	10.0 0.0   	1    	1   	0 0   	1   	1   	1.0 0.0	-0.5   	0 0   	1    	1   	0 0   	1   	1   	1.0 0.0	-0.5  } & regular interaction term  (index 4) \\
+\texttt{5    10.0 0.0   	1    	0   	0 0   	1   	0   	1.0 0.0	-0.5   	0 0   	1    	1   	0 0   	1   	1   	1.0 0.0	-0.5 } & regular interaction term  (index 5) \\
+\hline
+\hline
+6 &  number of irregular terms in interaction     \\
+\hline
+\texttt{0   	5.0 0.0   	9 9   	2   	0   	0 0   	0   	0   	1.0 0.0	-0.5   	0 0   	2   	0   	0 0   	0   	0   	1.0 0.0	-0.5} & regular interaction term (index 0): see eq. \ref{eq:irreg_u_descr}  for the description of the entries in the line \\
+\texttt{1   	5.0 0.0   	9 9   	2   	0   	0 0   	0   	0   	1.0 0.0	-0.5   	0 0   	2   	1   	0 0   	0   	1   	1.0 0.0	-0.5  } & irregular interaction term  (index 1) \\
+\texttt{2   	5.0 0.0   	9 9   	2    	1   	0 0   	0   	1   	1.0 0.0	-0.5   	0 0   	2    	1   	0 0   	0   	1   	1.0 0.0	-0.5 } & irregular interaction term  (index 2) \\
+\texttt{3   	5.0 0.0   	9 11   	2    	0   	0 0   	0   	0   	1.0 0.0	-0.5   	0 0   	2    	0   	0 0   	0   	0   	1.0 0.0	-0.5} & irregular interaction term g (index 3) \\
+\texttt{4   	5.0 0.0   	9 11   	2    	0   	0 0   	0   	0   	1.0 0.0	-0.5   	0 0   	2    	1   	0 0   	0   	1   	1.0 0.0	-0.5} & irregular interaction term  (index 4) \\
+\texttt{5   	5.0 0.0	   	9 11   	2    	1   	0 0   	0   	1   	1.0 0.0	-0.5   	0 0   	2    	1   	0 0   	0   	1   	1.0 0.0 -0.5 } &  \\
+
+\hline
+\end{tabular}
+\caption{Interactions: the first section of the file describes the regular interaction terms, while the second section specifies the irregular interaction terms. Each line corresponds to a full sum in Eqs. \ref{eq:h_i_reg_nondiag} or \ref{eq:h_i_reg_diag} for regular terms, or to a single term with fixed $\vec R$ in those equations for irregular interaction terms. }
+\label{tb:interactions}
+\end{table}
+
+For convenience, here we write explicitly the interaction term defined by the file shown in the table \ref{tb:interactions}. 
+This setup corresponds to SU(2)-symmetrical coupling to auxiliary field.  Regular interaction terms are written as
+\begin{equation}
+\hat H_{I, reg}= \sum_{\vec R, \mu=0,1} \frac{U_{\vec R, \mu}}{2} \left( \hat {\tilde n}_{\vec R, \mu, \uparrow} \hat {\tilde n}_{\vec R, \mu, \uparrow} + 2 \hat {\tilde n}_{\vec R, \mu, \uparrow} \hat {\tilde n}_{\vec R, \mu, \downarrow} + \hat {\tilde n}_{\vec R, \mu, \downarrow} \hat {\tilde n}_{\vec R, \mu, \downarrow} \right),
+\end{equation}
+where $U_{\vec R, \mu}$ is 10.0 on regular (B or N) orbitals, corresponding to $\mu$ indexes $0,1$, and $\hat {\tilde n}$ operators are defined as $\hat {\tilde n}_{\vec R, \mu, \uparrow}=\hat a^\dag_{\vec R, \mu, 0} \hat a_{\vec R, \mu, 0} - \frac{1}{2}$,   $\hat {\tilde n}_{\vec R, \mu, \downarrow}=\hat a^\dag_{\vec R, \mu, 1} \hat a_{\vec R, \mu, 1}-\frac{1}{2}$. 
+Irregular interaction terms are just for two adatoms: 
+\begin{equation}
+\hat H_{I, irreg}= \sum_{\vec R=(9,9), (9,11)} \frac{U_{\vec R, \mu=2}}{2} \left( \hat {\tilde n}_{\vec R, \mu=2, \uparrow} \hat {\tilde n}_{\vec R, \mu=2, \uparrow} + 2 \hat {\tilde n}_{\vec R, \mu=2, \uparrow} \hat {\tilde n}_{\vec R, \mu=2, \downarrow} + \hat {\tilde n}_{\vec R, \mu=2, \downarrow} \hat {\tilde n}_{\vec R, \mu=2, \downarrow} \right),
+\end{equation}
+with Hubbard interaction being equal to 5.0. 
+
+
+One can obviously change this file to $S_z$-setup, where auxiliary field is coupled to the third spin component by writing the interaction term as 
+\begin{equation}
+\hat H_I= - \sum_{\vec R, \mu} \frac{U_{\vec R, \mu}}{2} \left( \hat {\tilde n}_{\vec R, \mu, \uparrow} \hat {\tilde n}_{\vec R, \mu, \uparrow} - 2 \hat {\tilde n}_{\vec R, \mu, \uparrow} \hat {\tilde n}_{\vec R, \mu, \downarrow} + \hat {\tilde n}_{\vec R, \mu, \downarrow} \hat {\tilde n}_{\vec R, \mu, \downarrow} \right),
+\end{equation}
+and changing signs of different terms in the file accordingly. 
+
+
+\newpage
+\section{Description of observables}
+\label{sec:obs}
+The code supports 5 general types of observables: 
+\begin{itemize}
+\item Single-particle correlation functions;
+\item Two-particle correlation functions in Euclidean time, computed for a set of user-defined points in momentum space, assuming translation invariance of the whole lattice;
+\item General two-particle correlation functions in Euclidean time, not assuming any particular symmetry (useful e.g. in a system with defects);
+\item Two-particle correlation functions in space (structure factors), again computed in momentum space assuming translation symmetry;
+\item The most general type of observable: one can use overloaded arithmetic operations for objects of a class representing the algebra of fermionic creation-annihilation operators. Then any general operator can be added in the specific file of the code. After recompiling the code, these operators and their Euclidean time correlators will be accessible for the computation.  
+\end{itemize}
+Any number of observables of different types can be computed in a single QMC run just by combining corresponding  command line options. Below we describe different types of observables and corresponding input files. 
+
+
+
+\subsection{Single-particle correlation function }
+\label{subsec:sp_obs}
+These correlation functions are defined as 
+\begin{equation}
+G_{E}(\vec k, [\mu_1, \sigma_1, \tau],  [\mu_2, \sigma_2, 0])=\frac {1}{N_{cells}}\langle \sum_{\vec R_1, \vec R_0} e^{-i \vec k \vec R_1} \hat a^\dag_{\vec R_0, \mu_2, \sigma_2} (0) \hat a_{\vec R_0 + \vec R_1, \mu_1, \sigma_1} (\tau)   \rangle
+\end{equation}
+for a specific point $\vec k$ in momentum space. $N_{cells}$ is the number of unit cells in the lattice. Vacant cites are automatically excluded from the sum, adatoms are not included in it. 
+By default, all points in the Brillouin zone (BZ) are explored. However, in order to save time and memory, especially on large lattices, one can limit the number of points in BZ by providing \texttt{-observables\_k\_values} option and a text file with a list of k points which are needed. File format for this list is described in table \ref{tb:k_points}. 
+\vskip 1 cm
+
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.35\linewidth}p{0.6\linewidth}@{}}
+\hline
+Value(s) & Description \\
+\hline
+\hline
+3 & Number of $\vec k$ points in BZ to study correlators\\
+\hline
+\texttt{0 0} & $k_1$ and $k_2$ component of  $\vec k$ vector\\
+\texttt{0 1} & same indexes for point 2 \\
+\texttt{0 3} & same indexes for point 3 \\
+
+\hline
+\end{tabular}
+\caption{ File for the list of points in BZ, where the correlators should be computed. Physical $\vec K$ vector can be connected to these indexes using the relation $\vec K=\vec b_1 \frac{k_1}{L_1} + \vec b_2 \frac{k_2}{L_2}$, where $\vec b_1$ and $\vec b_2$ are reciprocal lattice vectors.  }
+\label{tb:k_points}
+\end{table}
+
+Once the file describing the list of points in BZ is provided, this list is automatically applied to all observables computed in momentum space. 
+
+
+\subsection{Regular two-particle correlators}
+\label{subsec:2part_reg}
+These are two-particle Euclidean time displaced correlators computed assuming translation symmetry: 
+\begin{equation}
+S^{(1,2)}_{R}(\vec k, \tau)=\frac {1}{N_{cells}}\langle \sum_{\vec X, \vec Y} e^{-i \vec k (\vec X - \vec Y)} \hat O^{(1)}_{\vec X}(\tau) \hat {O^{(2)}}^\dag_{\vec Y}(0)  \rangle
+\label{eq:2part_reg_corr}
+\end{equation}
+where operators are defined as 
+\begin{equation}
+ \hat O^{(i)}_{\vec X}= \sum^{N_i}_{l_i} C^{(i)}_{l_i} \hat a^\dag_{\vec X + \vec \Delta_{l_i}, \mu_{l_i}, \sigma_{l_i}} \hat a_{\vec X + \vec {\tilde {\Delta_{l_i}}}, \tilde \mu_{l_i}, \tilde \sigma_{l_i}} + b_{i}
+ \label{eq:2part_reg_corr_op}
+ \end{equation}
+in the \textit{normal} mode or as 
+\begin{equation}
+ \hat O^{(i)}_{\vec X}= \sum^{N_i}_{l_i} C^{(i)}_{l_i} \hat a^\dag_{\vec X + \vec \Delta_{l_i}, \mu_{l_i}, \sigma_{l_i}} \hat a^\dag_{\vec X + \vec {\tilde {\Delta_{l_i}}}, \tilde \mu_{l_i}, \tilde \sigma_{l_i}} + b_{i}
+ \label{eq:2part_reg_corr_opC}
+ \end{equation}
+in the \textit{Cooper} mode (both operators are creation ones). 
+Note the absence of the Hermitian-conjugated term: hermiticity of the operator in the correlator is \textbf{not} assumed. Therefore, if a Hermitian operator is desired, the conjugated terms must be specified manually. Also note the absence of background subtraction in the correlator~\ref{eq:2part_reg_corr}. It is assumed that background subtraction is performed by the user during postprocessing of the QMC data. The parameter $b_{i}$ denotes a complex shift. Calculation of these correlators is triggered by the \texttt{-QMC\_corrR} command-line option, with the corresponding file defining the correlators.  Format of this file is described in Table~\ref{tb:2part_reg_corr}. Aside from the technical info like number of correlators, etc, it contains information on each term in the sum inside every $\hat O^{(i)}_{\vec X}$ operator. Order of entries in these lines:
+\begin{equation}
+l_i  \,\,\, \vec \Delta_{l_i}  \,\,\,  \mu_{l_i} \,\,\,  \sigma_{l_i} \,\,\, \vec{\tilde{\Delta_{l_i}}}  \,\,\, \tilde \mu_{l_i} \,\,\, \tilde \sigma_{l_i} \,\,\,  \Re C^{(i)}_{l_i}  \,\,\,  \Im C^{(i)}_{l_i}
+\label{eq:O_reg_corr_order}
+\end{equation}
+
+
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.35\linewidth}p{0.6\linewidth}@{}}
+\hline
+Value(s) & Description \\
+\hline
+\hline
+3 & Number of correlators computed in QMC run  \\
+\hline
+\texttt{0       0 0} & index of correlator, and two indexes of operators participating in this correlator (operators in correlator can be different)\\
+\texttt{1       0 1} & same indexes for correlator 2 \\
+\texttt{2       1 1} & same indexes for correlator 3 \\
+\hline
+\hline
+2 & Number of operators defined below (in this case we need to define at least operators 0 and 1, since they are participating in the correlators described above) \\
+\hline
+\hline
+0 & Beginning of the section describing the first operator - flag switching from normal mode (0) to Cooper mode (1)   \\ 
+2 & Number of terms $N_0$ in the operator $\hat O^{(0)}_{\vec X}$ (see eq. \ref{eq:2part_reg_corr_op})  \\ 
+\texttt{0.0 0.0  } & constant shift ($b_0$) in $\hat O^{(0)}_{\vec X}$ operator \\ 
+\texttt{0  0 0     0   0    0 0    0  0   1.0 0.0 } &  description of the first term in the sum inside the $\hat O^{(0)}_{\vec X}$ operator, see eq. \ref{eq:O_reg_corr_order}  \\ 
+\texttt{1  0 0     0   1    0 0    0  1   1.0 0.0 } & description of the second term in the sum inside the $\hat O^{(0)}_{\vec X}$ operator \\
+\hline
+\hline
+0 & Beginning of the section describing the second operator $\hat O^{(1)}_{\vec X}$ . Everything is analogous to the first operator \\ 
+2 &  \\ 
+\texttt{1.0 0.0  } & \\ 
+\texttt{0  1 0     1   0    1 0    1  0   -1.0 0.0 } & \\
+\texttt{1  1 0     1   1    1 0    1  1   -1.0 0.0  } & \\
+\hline
+\hline
+\end{tabular}
+\caption{ File describing the list of regular two-fermionic correlators to be computed in QMC or TB run. Gives the number of correlators, and the description of each operator participating in these correlators.  }
+\label{tb:2part_reg_corr}
+\end{table}
+
+
+
+\subsection{General two-particle correlators}
+\label{subsec:2part_irreg}
+These correlators are computed not assuming any translation symmetry: 
+\begin{equation}
+S^{(1,2)}_{I}(\tau)=\langle \hat J^{(1)}(\tau) \hat {J^{(2)}}^\dag(0)  \rangle,
+\end{equation}
+where  $ \hat J^{(i)}(\tau) $ operators are defined as two sums, analogously to the tight-binding part of the Hamiltonian: one sum includes regular terms repeated in each unit cell, and the other sum includes irregular (non-repeated) terms. In the \textit{normal} mode, the operators preserve particle number: 
+\begin{equation}
+ \hat J^{(i)} = \sum^{N_i}_{l_i} \sum_{\vec R} C^{(i)}_{l_i} \hat a^\dag_{\vec R, \mu_{l_i}, \sigma_{l_i}} \hat a_{\vec R + \vec{\tilde{\Delta_{l_i}}}, \tilde \mu_{l_i}, \tilde \sigma_{l_i}} +  \sum^{M_i}_{m_i} D^{(i)}_{m_i} \hat a^\dag_{\vec R_{m_i}, \mu_{m_i}, \sigma_{m_i}} \hat a_{\vec R_{m_i} + \vec{\tilde{\Delta_{m_i}}}, \tilde \mu_{m_i}, \tilde \sigma_{m_i}},
+ \label{eq:irreg_corr_op}
+ \end{equation}
+while in the \textit{Cooper} mode, there are only creation operators inside: 
+ \begin{equation}
+ \hat J^{(i)} = \sum^{N_i}_{l_i} \sum_{\vec R} C^{(i)}_{l_i} \hat a^\dag_{\vec R, \mu_{l_i}, \sigma_{l_i}} \hat a^\dag_{\vec R + \vec{\tilde{\Delta_{l_i}}}, \tilde \mu_{l_i}, \tilde \sigma_{l_i}} +  \sum^{M_i}_{m_i} D^{(i)}_{m_i} \hat a^\dag_{\vec R_{m_i}, \mu_{m_i}, \sigma_{m_i}} \hat a^\dag_{\vec R_{m_i} + \vec{\tilde{\Delta_{m_i}}}, \tilde \mu_{m_i}, \tilde \sigma_{m_i}}.
+ \label{eq:irreg_corr_op}
+ \end{equation}
+ Note the absence of Hermitian-conjugate terms,  unlike the tight-binding part of the Hamiltonian \ref{eq:reg_hop} and \ref{eq:irreg_hop}. If one needs the $\hat J^{(i)}$ operators to be hermitian, in the \textit{normal} mode, one can add Hermitian-conjugate terms manually in the file, describing these operators. 
+ 
+ 
+Calculation of these correlators is triggered by  \texttt{-QMC\_corrI} command line option in the QMC regime and \texttt{-TB\_corrI} option in the tight-binding regime. The latter means also computation of the exact real-frequency spectral function. File format for the description of these correlators is shown in the table  \ref{tb:2part_irreg_corr}. 
+
+
+
+
+
+
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.35\linewidth}p{0.6\linewidth}@{}}
+\hline
+Value(s) & Description \\
+\hline
+\hline
+2 & Number of correlators computed in QMC run  \\
+\hline
+\texttt{0       0 0} & index of correlator, and two indexes of operators participating in this correlator (operators in correlator can be different)\\
+\texttt{1       0 1} & same indexes for correlator 2 \\
+\hline
+\hline
+2 & Number of operators defined below (in this case we need to define at least operators 0 and 1, since they are participating in the correlators described above) \\
+\hline
+\hline
+0 & Beginning of the section describing the first operator - flag switching from normal mode (0) to Cooper mode (1)   \\ 
+4 & Number of regular terms terms $N_0$ in the operator $\hat J^{(0)}$ (see eq. \ref{eq:irreg_corr_op})  \\ 
+\texttt{0		0	0	1 0 	0	0	0.0 1.0 } &  description of the first term in the regular sum inside the $\hat J^{(0)}$ operator, format is exactly the same as for the regular hoppings in table \ref{tb:hoppings} with one caveat that according to eq.  \ref{eq:irreg_corr_op}, Hermitian-conjugate term is not added automatically \\ 
+\texttt{1		0	1	1 0 	0	1	0.0 1.0 } & description of the second term in the  regular sum inside the $\hat J^{(0)}$ operator \\
+\texttt{2		0	0	-1 0	0	0	0.0 -1.0 } &   \\
+\texttt{3		0	1	-1 0	0	1	0.0 -1.0 } &   \\
+0 & Number of irregular terms terms $M_0$ in the operator $\hat J^{(0)}$ (see eq. \ref{eq:irreg_corr_op})  \\ 
+\hline
+\hline
+0 & Beginning of the section describing the second operator - flag switching from normal mode (0) to Cooper mode (1)   \\ 
+0 & Number of regular terms terms $N_1$ in the operator $\hat J^{(1)}$ (see eq. \ref{eq:irreg_corr_op})  \\ 
+4 & Number of irregular terms terms $M_1$ in the operator $\hat J^{(1)}$ \\ 
+\texttt{0	0 0	0	0	1 0 	0	0	0.0 1.0} &  description of the first term in the irregular sum inside the $\hat J^{(1)}$ operator, format is exactly the same as for the irregular hoppings in table \ref{tb:hoppings} with one caveat that according to eq.  \ref{eq:irreg_corr_op}, Hermitian-conjugate term is not added automatically \\ 
+\texttt{1	0 0 	0	1	1 0 	0	1	0.0 1.0} & description of the second term in the irregular sum inside the $\hat J^{(1)}$ operator \\
+\texttt{2	1 0 	0	0	-1 0	0	0	0.0 -1.0 } &   \\
+\texttt{3	1 0	 0	1	-1 0	0	1	0.0 -1.0} &   \\
+\hline
+\hline
+\end{tabular}
+\caption{ File describing the list of general two-fermionic correlators to be computed in QMC or TB run. Gives the number of correlators, and the description of each operator participating in these correlators.  }
+\label{tb:2part_irreg_corr}
+\end{table}
+
+
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.35\linewidth}p{0.6\linewidth}@{}}
+\hline
+Value(s) & Description \\
+\hline
+\hline
+2 & Number of correlators computed in QMC run  \\
+\hline
+\hline
+0 & Beginning of the section describing the first operator - flag switching from normal mode (0) to Cooper mode (1)   \\ 
+2 & Number of terms $N_0$ in the operator $\hat O^{(0)}_{\vec X}$ (see eq. \ref{eq:2part_reg_corr_op})  \\ 
+\texttt{0.0 0.0  } & constant shift ($b_0$) in $\hat O^{(0)}_{\vec X}$ operator \\ 
+\texttt{0  0 0     0   0    0 0    0  0   1.0 0.0 } &  description of the first term in the sum inside the $\hat O^{(0)}_{\vec X}$ operator, see eq. \ref{eq:O_reg_corr_order}  \\ 
+\texttt{1  0 0     0   1    0 0    0  1   1.0 0.0 } & description of the second term in the sum inside the $\hat O^{(0)}_{\vec X}$ operator \\
+\hline
+\hline
+0 & Beginning of the section describing the second operator $\hat O^{(1)}_{\vec X}$ . Everything is analogous to the first operator \\ 
+2 &  \\ 
+\texttt{1.0 0.0  } & \\ 
+\texttt{0  1 0     1   0    1 0    1  0   -1.0 0.0 } & \\
+\texttt{1  1 0     1   1    1 0    1  1   -1.0 0.0  } & \\
+\hline
+\hline
+\end{tabular}
+\caption{ File describing spatial two-fermionic correlators. Gives the number of correlators, and the description of each operator participating in these correlators.  }
+\label{tb:2part_space_corr}
+\end{table}
+
+
+\newpage 
+
+\subsection{Two-particle spatial correlation functions}
+\label{subsec:2part_space}
+These spatial correlators are computed in momentum space assuming translational symmetry: 
+\begin{equation}
+C^{(i)}_{R}(\vec k, \tau)=\frac {1}{N_{cells}}\langle \sum_{\vec X, \vec Y} e^{-i \vec k (\vec X - \vec Y)} \hat O^{(i)}_{\vec X} \hat {O^{(i)}}^\dag_{\vec Y} \rangle,
+\label{eq:2part_space_corr}
+\end{equation}
+where operators are defined using expressions \ref{eq:2part_reg_corr_op} and \ref{eq:2part_reg_corr_opC} for \textit{normal} and \textit{Cooper} mode correspondingly. 
+
+
+Calculation of these correlators is triggered by  \texttt{-QMC\_eq\_corr} command line option. File format for the description of these correlators is analogous to the one used for  regular two-particle correlators and shown in the table  \ref{tb:2part_space_corr}. 
+
+
+
+\subsection{Observables on the basis of operator expressions}
+\label{subsec:general_op}
+It is possible to use the internally defined algebra of creation–annihilation operators to describe arbitrary observables as expressions combining any number of such operators with the arithmetic operations $+$, $-$, $*$, and division by a complex number. These observables should be specified within the function \texttt{user\_definition\_ED\_operators}, defined in the file \texttt{./src/USER\_DEFINED\_ED\_observables.cpp}.
+
+
+Listing~\ref{lst:user-def-obs} provides an example of such a definition, with comments highlighting the most important variables and functions required for writing general operator expressions. Once the user modifies the \texttt{user\_definition\_ED\_operators} function, the code should be recompiled (see the \texttt{README.md} file), and the computation of the observables can be triggered using the \texttt{-QMC\_ED\_obs} command-line option. As a result, the thermal average of each observable is computed, and all Euclidean time displaced correlators of these observables are also evaluated according to their specification within the \texttt{user\_definition\_ED\_operators} function.
+
+
+
+\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Example of user-defined observables using algebra of creation-annihilation operators. },label={lst:user-def-obs}]
+void  user_definition_ED_operators(const general_lattice* Plat, const qmc_potentials_squares* pot_d, const qmc_potentials_squares* pot_c1, const qmc_potentials_matrix* pot_c2, FILE* input_file)
+{
+     // if this function is empty, no observables are defined
+    /*
+        User-defined parameters can be placed in the input file, which is opened within this function. The file name can optionally be provided after the -QMC_ED_obs command-line option.
+    */
+	 //general_lattice object contains all necessary information about lattice: size, list of sites, hoppings etc. 
+	 //qmc_potentials... objects contain all necessary information about interactions
+   
+
+    general_operator full_current_operator; //general operator expression
+    general_operator local_current_operator; 
+
+	//loop over the whole lattice
+    for(int x_coordinate=0; x_coordinate<Plat->N1; x_coordinate++) 
+    for(int y_coordinate=0; y_coordinate<Plat->N2; y_coordinate++)
+    //for(int sublat=0; sublat<Plat->number_repeated_orbitals; sublat++ ) //possible loop over sublattices
+    {
+        general_operator a0[2];
+        general_operator a1[2]; 
+        complex im1(0.0,1.0); //complex number
+
+        for(int spin=0; spin<2; spin++) //loop over spins
+        {
+            //these functions return object representing fermionic annihilation operator at the site defined by unit cell coordinates, sublattice index and spin
+            a0[spin] = a_minus(x_coordinate, y_coordinate, 0, spin);
+            a1[spin] = a_minus(x_coordinate+1, y_coordinate, 0, spin);
+
+			 //definition of observable combining creation-annihilation operators (arbitrary complex expression is allowed)
+            full_current_operator = full_current_operator
+                                  + im1*(~a1[spin]*a0[spin] - ~a0[spin]*a1[spin]);//c++ operator ~is overloaded as Hermitian conjugation
+
+            if(x_coordinate==0 && y_coordinate==0)
+                local_current_operator = local_current_operator
+                                       + im1*(~a1[spin]*a0[spin] - ~a0[spin]*a1[spin]);
+        }
+    }
+	//saving of all observables, optional caption is used only for better readability of output files
+    PUSH_OBSERVABLE_IN_STORAGE(full_current_operator, "full_current");
+    PUSH_OBSERVABLE_IN_STORAGE(local_current_operator, "local_current");
+
+	//definition of the two correlators for the operators defined above: the two parameters are simply the indexes of the operators participating in the correlator.
+    PUSH_CORR_INDEXES_IN_STORAGE(0,0);
+    PUSH_CORR_INDEXES_IN_STORAGE(0,1);
+
+    ;
+}
+\end{lstlisting}
+\end{minipage}
+
+
+
+
+\section{Launching the code in QMC regime}
+
+\subsection{Launching QMC}
+
+An example QMC calculation is provided in the \texttt{/examples/example\_lattice} folder. Note that the bash scripts in this folder will work properly only after executing the \texttt{source configure.sh} command (see \texttt{README.md}), since they rely on the  \texttt{\$SUPERLATTICE\_PATH} environment variable. The example directory contains all necessary input files for the lattice geometry, hoppings, and interactions, as well as inputs for all possible types of observables. This example also demonstrates a typical directory structure for one physical setup: a separate folder containing input files, launch scripts, and subfolders for individual QMC runs. The number of QMC runs depends on the amount of statistics required. Each QMC run can be launched independently.  
+
+The most important command-line options for setting up QMC simulations are listed in Table~\ref{tb:options}.
+
+
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.5\linewidth}@{}}
+\hline
+Option & Parameter & Description \\
+\hline
+\hline
+\texttt{-test\_geometry}       &        &  test output to check the geometry of lattice   \\
+\texttt{-compute\_eigenvalues} &       &  eigenvalues of tight-binding Hamiltonian are computed  \\
+\texttt{-dispersion}            &       &  dispersion of tight-binding Hamiltonian is computed \\
+\texttt{-logs}                  &   PathToFolder/runK      &  path to folder where the results of K-th QMC runs will be stored  \\
+\texttt{-geometry\_input}       &    PathToFolder/geometryFileName    & input file for the geometry of the lattice  \\
+\texttt{-hoppings\_input}       &     PathToFolder/hoppingsFileName     &  input file for the hoppings \\
+\texttt{-observablesNt}         &   integer number      &  number of Euclidean time slices \\
+\texttt{-observablesBeta}       &    floating point number      &  inverse temperature \\
+\texttt{-QMC}                   &    integer number      &  number of bins \\
+\texttt{-QMC\_Nsweeps}        &      integer number     &  number of sweeps in each bin \\
+\texttt{-QMC\_Nsweeps\_therm} &     integer number     &  number of sweeps for thermalization \\
+\texttt{-QMC\_potentialsC2}   &    PathToFolder/potentials1FileName      & input file for interactions for continuous auxiliary fields using multi-dimensional Gaussian integral   \\
+\texttt{-QMC\_potentialsC1}   &    PathToFolder/potentials2FileName       & input file for interactions for continuous auxiliary fields coupled to operator squares   \\
+\texttt{-QMC\_potentialsD}     &    PathToFolder/potentials3FileName       &  input file for interactions for discrete auxiliary fields coupled to operator squares \\
+\hline
+\hline
+
+\end{tabular}
+\caption{ Most important command-line options to set up a QMC run. Full list of command-line options can be found in \texttt{./src/input\_output.cpp} file.  }
+\label{tb:options}
+\end{table}
+
+
+In general, one should provide at least \texttt{-logs}   \texttt{-geometry}  and \texttt{-hoppings} options for the program to start. Without \texttt{-QMC} option it will default to tight-binding or projection computations. If no information on interactions is provided (neither of 3 interactions is defined), it will also default to tight-binding computation of observables. The command-line options listed in the table \ref{tb:options} should be accompanied by the command-line options describing the observables to compute (see section  \ref{sec:obs}).  
+
+
+
+\subsection{Postprocessing}
+
+As a result of QMC calculations, the program generates files containing the average values of observables for each bin. These are the \texttt{qmc\_bin\_averagesX...} files, where $X$ denotes the bin index. The 0th bin is always reserved for thermalization. The \texttt{qmc\_cumulative\_averagesX...} files contain cumulative averages over the first $X$ bins. Averages for each observable are stored in separate files. Names of files for different classes of observables are listed in Table~\ref{tb:filenames_obs}.
+
+
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}p{0.35\linewidth}p{0.6\linewidth}@{}}
+\hline
+Filename & Type of observable \\
+\hline
+\hline
+\texttt{qmc\_bin\_averagesX\_1el.txt} &   Single-particle correlation function  \\
+\texttt{qmc\_bin\_averagesX\_2el\_irregY.txt} &  General two-particle correlator number $Y$  \\
+\texttt{qmc\_bin\_averagesX\_2el\_regY.txt} &  Regular two-particle correlator number $Y$   \\
+\texttt{qmc\_bin\_averagesX\_ED\_corrY.txt} & Euclidean time-displaced correlator number $Y$ for observables defined through operator expressions  \\
+\texttt{qmc\_bin\_averagesX\_ED\_equal\_time\_obs.txt} & Average for all observables defined through operator expressions   \\
+\texttt{qmc\_bin\_averagesX\_av\_sign.txt} & Average sign   \\
+\texttt{qmc\_bin\_averagesX\_eq\_timeY.txt }&  Two-particle spatial correlation function for observable number $Y$ \\
+\texttt{qmc\_bin\_averagesX\_part\_numbers.txt} &  Particle numbers  \\
+\hline
+\hline
+\end{tabular}
+\caption{ File names for observables computed in QMC run.}
+\label{tb:filenames_obs}
+\end{table}
+
+
+Postprocessing includes averaging over bins from all QMC runs and performing analytical continuation for time-displaced observables. The example folder  contains two Python routines for averaging bin data of general two-particle correlators. The results of this averaging are placed in the corresponding \texttt{QMC\_processing} folders in a format ready for further analytical continuation. Parameters for the analytical continuation are specified in the \texttt{parameters\_an\_cont.txt} file. The Python processing routines also create launch scripts for the analytical continuation program in each processing folder; however, they do not execute the analytical continuation automatically — this must be done by the user.
+
+
+
+
+\end{document}
+
+

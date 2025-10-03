@@ -1,0 +1,249 @@
+#include "AN_CONT/conductivity_models.h"
+
+
+//to change for a new model
+double omega_int_limit=12.0;
+
+	conductivity_model_delta_functions::conductivity_model_delta_functions()
+	{
+		conductivity_parameters=new double[number_parameters];
+		conductivity_initial_parameters=new double[number_parameters];
+		indexes_varying_parameters=new int[number_varying_parameters];
+		min_values=new double[number_varying_parameters];
+		max_values=new double[number_varying_parameters];
+
+
+		for(int count_parameter=0; count_parameter<number_parameters; count_parameter++)
+		{
+		    indexes_varying_parameters[count_parameter]=count_parameter;
+		    //even indexes - positions of delta functions, odd - coefficients in fron of them
+		    if(count_parameter%2==0)
+			conductivity_initial_parameters[count_parameter]= omega_int_limit/((double)number_parameters)*(double)count_parameter;
+		    else
+			conductivity_initial_parameters[count_parameter]=0.01;
+		}
+
+		for(int count_p=0; count_p<number_parameters; count_p++)
+		{
+			conductivity_parameters[count_p]=conductivity_initial_parameters[count_p];
+		}
+	}
+	conductivity_model_delta_functions::~conductivity_model_delta_functions()
+	{
+		delete[] conductivity_parameters;
+		delete[] conductivity_initial_parameters;
+		delete[] min_values;
+		delete[] max_values;
+		delete[] indexes_varying_parameters;
+	}
+	conductivity_model_delta_functions::conductivity_model_delta_functions(const conductivity_model_delta_functions &A)
+	{
+		number_parameters=A.number_parameters;
+		number_varying_parameters=A.number_varying_parameters;
+
+		conductivity_parameters=new double[number_parameters];
+		conductivity_initial_parameters=new double[number_parameters];
+		indexes_varying_parameters=new int[number_varying_parameters];
+		min_values=new double[number_varying_parameters];
+		max_values=new double[number_varying_parameters];
+
+		for(int count_p=0; count_p<number_parameters; count_p++)
+		{
+			conductivity_parameters[count_p]=A.conductivity_parameters[count_p];
+			conductivity_initial_parameters[count_p]=A.conductivity_initial_parameters[count_p];
+			if(count_p<number_varying_parameters)
+			{
+				indexes_varying_parameters[count_p]=A.indexes_varying_parameters[count_p];
+				min_values[count_p]=A.min_values[count_p];
+				max_values[count_p]=A.min_values[count_p];
+			}
+		}
+	}
+	conductivity_model_delta_functions& conductivity_model_delta_functions::operator = (const conductivity_model_delta_functions &A)
+	{
+
+		delete[] conductivity_parameters;
+		delete[] conductivity_initial_parameters;
+		delete[] min_values;
+		delete[] max_values;
+		delete[] indexes_varying_parameters;
+
+		number_parameters=A.number_parameters;
+		number_varying_parameters=A.number_varying_parameters;
+
+		conductivity_parameters=new double[number_parameters];
+		conductivity_initial_parameters=new double[number_parameters];
+		indexes_varying_parameters=new int[number_varying_parameters];
+		min_values=new double[number_varying_parameters];
+		max_values=new double[number_varying_parameters];
+
+		for(int count_p=0; count_p<number_parameters; count_p++)
+		{
+			conductivity_parameters[count_p]=A.conductivity_parameters[count_p];
+			conductivity_initial_parameters[count_p]=A.conductivity_initial_parameters[count_p];
+			if(count_p<number_varying_parameters)
+			{
+				indexes_varying_parameters[count_p]=A.indexes_varying_parameters[count_p];
+				min_values[count_p]=A.min_values[count_p];
+				max_values[count_p]=A.min_values[count_p];
+			}
+		}
+
+		return *this;
+
+	}
+
+//to change for a new model
+	double conductivity_model_delta_functions::width_proposal(int count_var_par)
+	{
+	    if(indexes_varying_parameters[count_var_par]%2==0)
+	    {
+		return omega_int_limit/5.0;
+	    }
+	    else
+	    {
+		return 0.1;
+	    }
+    
+	}
+
+
+//to change for a new model
+	void conductivity_model_delta_functions::corr_from_spectral_func_model(double* current_correlator)
+	{
+		for(int count_euclidean_time=0; count_euclidean_time<Nt_intervals_half; count_euclidean_time++)
+		{
+			double current_euclidean_time=euclidean_time(count_euclidean_time);
+			current_correlator[count_euclidean_time]=0.0;
+			for(int count_parameter=0; count_parameter<number_parameters/2; count_parameter++)
+			{
+				double current_omega=this->conductivity_parameters[2*count_parameter];
+				double current_C=this->conductivity_parameters[2*count_parameter+1];
+
+				if(fabs(current_omega)<1.0e-10)
+				    current_correlator[count_euclidean_time]+=current_C*(1.0/__PI)*(1.0/(beta/2.0));
+				else
+				    current_correlator[count_euclidean_time]+=current_C*(current_omega/__PI)*(cosh(current_omega*(current_euclidean_time-beta/2.0))/sinh(current_omega*beta/2.0));
+
+			}
+		}
+	}
+
+
+void conductivity_model_delta_functions::update_variable(int index_for_update, unsigned int thread_rnd_seed, double width_proposal)
+{
+    double lambda1=((double)rand_r(&(thread_rnd_seed))+1.0)/((double)RAND_MAX+1.0);
+    double lambda2=((double)rand_r(&(thread_rnd_seed))+1.0)/((double)RAND_MAX+1.0);
+    this->conductivity_parameters[this->indexes_varying_parameters[index_for_update]]+=width_proposal*sqrt(-2.0*log(lambda1))*cos(2.0*__PI*lambda2);
+}
+
+double conductivity_model_delta_functions::control_sum_rule()
+{
+	return -1.0;
+}
+
+
+
+
+
+//to change for a new model
+	bool conductivity_model_delta_functions::parameter_limits()
+	{
+		for(int count_parameter=0; count_parameter<number_parameters/2;count_parameter++)
+		{
+			double current_omega=this->conductivity_parameters[2*count_parameter];
+			double current_C=this->conductivity_parameters[2*count_parameter+1];
+			if (current_omega<-1.0e-10 || current_omega>omega_int_limit)
+			    return false;
+			if (current_C<-1.0e-10)
+			    return false;
+		}
+		return true;
+	}
+
+//to change for a new model
+	bool conductivity_model_delta_functions::parameter_limits_local(int count_var_par)
+	{
+		int count_parameter=this->indexes_varying_parameters[count_var_par]; 
+		{
+			if(count_parameter%2==0)
+			{
+			    double current_omega=this->conductivity_parameters[count_parameter];
+			    if (current_omega<-1.0e-10 || current_omega>omega_int_limit)
+				return false;
+			}
+			else
+			{
+			    double current_C=this->conductivity_parameters[count_parameter];
+			    if (current_C<-1.0e-10)
+				return false;
+			}
+		}
+		return true;
+	}
+
+//to change for a new model
+	double conductivity_model_delta_functions::value(double omega_min, double omega_max)
+	{
+		double omega=0.5*(omega_min+omega_max);
+
+		if(omega>omega_int_limit || omega<0.0)
+		    return 0;
+		
+		double result=0.0;
+		
+		for(int count_parameter=0; count_parameter<number_parameters/2;count_parameter++)
+		{
+		    double current_omega=this->conductivity_parameters[2*count_parameter];
+		    double current_C=this->conductivity_parameters[2*count_parameter+1];
+
+		    if(current_omega>omega_min && current_omega<omega_max)
+		    {
+			result=result+current_C;
+		    }
+		}
+		return result/(omega_max-omega_min);
+	}
+
+	void conductivity_model_delta_functions::print(FILE* current_log_file, double* current_correlator)
+	{
+		fprintf(current_log_file, "\n\nConductivity model output start\n");
+
+		for(int count_par=0; count_par<number_parameters; count_par++)
+		{
+			fprintf(current_log_file, "%.15le\n", conductivity_parameters[count_par]);
+		}
+		if(current_correlator!=NULL)
+		{
+//			fprintf(current_log_file, "action=%.15le\n", deviation_action<conductivity_model_delta_functions>(current_correlator, this));
+			fprintf(current_log_file, "current reconstructed from positive average_sigma (and initial one):\n");
+			double* current_correlator_reconstructed=new double[Nt_intervals_half];
+			this->corr_from_spectral_func_model(current_correlator_reconstructed);
+    		for(int count_j=0; count_j<Nt_intervals_half; count_j++)
+    		{
+    			fprintf(current_log_file, "%.15le\t%.15le\n", current_correlator_reconstructed[count_j], current_correlator[count_j]);
+    		}
+    		delete[] current_correlator_reconstructed;
+		}
+		fprintf(current_log_file, "Conductivity model output end\n\n");fflush(current_log_file);
+	}
+	void conductivity_model_delta_functions::print_string(FILE* current_log_file, double* current_correlator)
+	{
+		for(int count_par=0; count_par<number_parameters; count_par++)
+		{
+		    fprintf(current_log_file, "%.15le\t", conductivity_parameters[count_par]);
+		}
+		if(current_correlator!=NULL)
+		{
+//			fprintf(current_log_file, "\t%.15le\t", deviation_action<conductivity_model_delta_functions>(current_correlator, this));
+			double* current_correlator_reconstructed=new double[Nt_intervals_half];
+			this->corr_from_spectral_func_model(current_correlator_reconstructed);
+    			for(int count_j=0; count_j<Nt_intervals_half; count_j++)
+    			{
+    			    fprintf(current_log_file, "\t%.15le\t%.15le\t", current_correlator_reconstructed[count_j], current_correlator[count_j]);
+    			}
+    		    delete[] current_correlator_reconstructed;
+		}
+	}
+
+

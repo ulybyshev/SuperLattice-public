@@ -1,0 +1,140 @@
+ //declaration of global constants and default values 
+#ifndef   __SL_CONSTANTS
+#define   __SL_CONSTANTS
+
+extern char _log_output_directory[1024];
+extern char _geometry_description_file[1024];
+extern char _hoppings_description_file[1024];
+extern char _potentials_description_file[1024];
+
+
+extern bool _test_geometry;
+extern bool _compute_eigenvalues;
+extern bool _compute_eigenstates;
+
+extern int _input_error_code;
+extern double _energy_limit_min;
+extern double _energy_limit_max;
+extern double _alpha_limit_min;
+extern double _alpha_limit_max;
+extern int _number_points_alpha;
+
+
+extern bool _flag_alpha_max_optimization;
+extern bool _flag_B_optimization;
+extern double _alpha_for_B_optimization;
+
+extern double _initial_step_optimization;
+extern bool _flag_optimize_im_hoppings;
+
+
+extern bool _potentials_input_or_optimization;
+extern bool _flag_optimize_flatbands;
+extern bool _flag_wannier_optimization;
+extern bool _flag_manual_optimization;
+extern bool _flag_original_wf;
+extern char _filename_U_matrix_input[1024];
+extern bool _full_table_C;
+
+extern bool _ED_calculation;
+extern bool _ED_numerical;
+extern bool _ED_save_RAM;
+extern bool  _no_C_database;
+extern bool _ED_upper_lower_band_interaction;
+extern bool _ED_zero_modes_interaction;
+extern bool _ED_full_subspace_analysis;
+extern bool _ED_no_H_eff_opt;
+extern unsigned long long int _ED_Heff_Npoints; 
+extern bool _ED_energy_limit_flag;
+extern double _ED_energy_limit;
+extern bool _ED_output_H_eff;
+extern bool _ED_consistency_check;
+extern bool _ED_only_1_el;
+
+
+extern bool _flag_only_spectrum;
+extern bool _dispersion_output;
+extern int _dispersion_resolution;
+
+extern double _alpha_table;
+extern double _alpha_ED;
+
+extern bool _TB_corrR;
+extern char _TB_corrR_file[1024];
+extern bool _TB_corrI;
+extern char _TB_corrI_file[1024];
+extern bool _TB_eq_corr;
+extern char _TB_eq_corr_file[1024];
+extern bool _observables_calculation;
+extern double _inverse_temperature;
+extern int _euclidean_time_Nt;
+
+
+extern double _observablesOmega_min;
+extern double  _observablesOmega_max; 
+extern double  _observablesEnergy_min;
+
+//for both TB and QMC part: of only particular lattice momenta are interesting
+extern bool _observables_k_values_selection;
+extern char _observables_k_values_file[1024];
+
+extern bool _QMC_calculation;
+extern int _QMC_Nsweeps;
+extern int _QMC_Nbins;
+extern int _QMC_therm_Nsweeps;
+extern bool _QMC_potentialsD;
+extern char _QMC_potentialsD_file[1024];
+extern bool _QMC_potentialsC1;
+extern char _QMC_potentialsC1_file[1024];
+extern bool _QMC_potentialsC2;
+extern char _QMC_potentialsC2_file[1024];
+extern bool _QMC_complex_fields;//if true, turns on complex fields e.g. for  complex langevin, thimbles or GF solutions
+extern bool _QMC_save_configurations;
+extern double _tolerance_GF_inconsystency; //blocks in sweeps are skipped if GF error is larger than this number (1.0e-5 by default)
+//For QMC observables
+extern bool _QMC_corr1;
+extern bool _QMC_corrR;
+extern char _QMC_corrR_file[1024];
+extern bool _QMC_corrI;
+extern char _QMC_corrI_file[1024];
+extern bool _QMC_eq_corr;
+extern char _QMC_eq_corr_file[1024];
+extern bool _QMC_ED_obs;
+extern bool _QMC_ED_obs_file_input;
+extern char _QMC_ED_file[1024];
+extern bool _QMC_ED_obs_file_output;
+extern bool _QMC_ED_obs_ignore_zero;
+extern bool _QMC_ED_corr;
+extern bool _QMC_obs_histograms;
+extern bool _QMC_plus_minus;
+extern double _global_factor_qmc_potential;
+extern int _QMC_openmp_threads; //maximum number of openMP threads in QMC calculations if openMP is allowed (if OPWNMP_USAGE option is ised in makefile during compilation); 1 by default
+extern int _QMC_corr_skip_blocks;//All time-displaced correlators can in principle be computed at the beginning of each stabilization block.
+//however, it is too costly and probably not beneficial due to autocorrelations if not all fields are updated. 
+//thus certain amount of blocks can be skipped. Default value  -1 corresponds to computation of correlators only after full sweep
+
+//for kinetic theory
+extern bool _flag_kinetic_theory;//if true - switch to kinetic theory calculation
+// for lattice defined in general geometry and hopping files and potentials defined using QMC potentials 
+
+
+
+
+const double _spin_symmetry_precision=1.0e-10;
+
+const double my_pi=3.14159265358979323846;
+
+extern double _potentials_rescale;
+
+
+///for qmc
+extern int _fixed_number_schur_iterations;
+
+//to reduce number of non-zero elements in the Hamiltonian matrix
+#define _TOLERANCE_ZERO_HOPPING 1.0e-10
+
+#endif
+
+
+
+

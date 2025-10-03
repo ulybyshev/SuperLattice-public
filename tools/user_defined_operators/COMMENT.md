@@ -1,0 +1,1 @@
+This folder contains ED-defined observables (function "user_definition_ED_operators") for various cases
