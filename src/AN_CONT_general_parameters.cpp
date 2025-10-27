@@ -43,12 +43,13 @@ unsigned int global_seed=0;
 bool force_sum_rule=false;
 double constant_sum_rule=0.0;
 
+double relative_error_tolerance=0.3;
 
+bool flag_only_positive_conductivity=true;//enforces conductivity to be positive (is not applicatble to single particle spectral functions)
+
+std::vector<double> euclidena_time_array;
 double euclidean_time(int count_euclidean_time)
 {
-  if(flag_ignore_zero)
-	  return (double)(count_euclidean_time+1)*delta_euclidean_time;
-  else
-    return (double)(count_euclidean_time)*delta_euclidean_time;
-}
+  return euclidena_time_array[count_euclidean_time];
+ }
 

@@ -105,6 +105,7 @@ bool _QMC_plus_minus=false;
 double  _global_factor_qmc_potential=1.0;
 int _QMC_openmp_threads=1;
 int _QMC_corr_skip_blocks=-1;
+int _QMC_no_sign=false;
 
 
 bool _flag_kinetic_theory=false;

@@ -6,7 +6,7 @@
 #include "AN_CONT/general_parameters.h"
 
 
-//model of conductivity as a set of delta functions
+//model of conductivity as a set of delta functions - these parameters are taken from the input file
 extern int N_SP_delta_functions_omega;//number of delta functions in the model
 extern double omega_int_limit_SP;//numerical limit for the spectral function
 class SP_model_delta_functions

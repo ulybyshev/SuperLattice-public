@@ -126,8 +126,8 @@ void inverse_normal_ordering_ED_operators_observables(FILE* file_log);
 void wick_theorem_decomposition_eq_time(FILE* file_log, spin_structure flag_spin_symmetry);
 void wick_theorem_decomposition_time_displaced(FILE* file_log, spin_structure flag_spin_symmetry);
 
-operator_create_annihilate a_plus(int dir1, int dir2, int sublat, bool spin);//creation-annihilation operators for unit cell, sublttice and spin
-operator_create_annihilate a_minus(int dir1, int dir2, int sublat, bool spin);
+general_operator a_plus(int dir1, int dir2, int sublat, bool spin);//creation-annihilation operators for unit cell, sublttice and spin
+general_operator a_minus(int dir1, int dir2, int sublat, bool spin);
 //and inverse transformation
 unsigned long int full_orbital_index(operator_create_annihilate* p_a);
 

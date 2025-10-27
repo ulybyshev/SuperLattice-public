@@ -112,6 +112,9 @@ extern int _QMC_openmp_threads; //maximum number of openMP threads in QMC calcul
 extern int _QMC_corr_skip_blocks;//All time-displaced correlators can in principle be computed at the beginning of each stabilization block.
 //however, it is too costly and probably not beneficial due to autocorrelations if not all fields are updated. 
 //thus certain amount of blocks can be skipped. Default value  -1 corresponds to computation of correlators only after full sweep
+extern int _QMC_no_sign;//if true, both sign-full and sign-less data procesings are provided in QMC run
+
+
 
 //for kinetic theory
 extern bool _flag_kinetic_theory;//if true - switch to kinetic theory calculation

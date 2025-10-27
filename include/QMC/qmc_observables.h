@@ -21,7 +21,7 @@
 inline void COMPUTE_AVERAGE_ERROR_SIGN(
     auto& vec, auto& vec_sign,
     complex& average_out, complex& error_out,
-    int flag_sign = 0 
+    sign_processing flag_sign = sign_processing::full 
 ) {
     observ_data __tmp_observ_data(&vec, &vec_sign, flag_sign);
     __tmp_observ_data.error_average_calc();
@@ -132,12 +132,9 @@ public:
 	~qmc_observables();
 
 //function which takes another object of class observable and collapses all values of observables in it into osingle values in arrays in the current object (rebinning)
-	void rebinning(qmc_observables* bindata);
+	int rebinning(qmc_observables* bindata, sign_processing flag_sign_choice=sign_processing::full);
 
-	//if flag_sign_choice=0 - we take all sign values;
-	//if positive - we take only positive sign values
-	//if negative - we take only negative sign values
-	void data_processing_output(char* filename_template, int flag_sign_choice=0);
+	void data_processing_output(char* filename_template, sign_processing flag_sign_choice=sign_processing::full);
 
 	//output of histograms for observables equal_or_displaced=true measn that those are equal time observables (different source of sign for the histogram)
 	void histogram_output(std::vector<complex_template<float>>* array_observables, int number_observables, char* filename_template, bool equal_or_displaced);

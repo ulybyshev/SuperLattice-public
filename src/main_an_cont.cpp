@@ -54,9 +54,9 @@ extern bool force_sum_rule - enforce sum rule so that integral over specgtral fu
 
 Example of parameter file with formatting (comment line - parameter-....):
 
-flag_symmetrization
+flag_symmetrization. //euclidean correlator is symmetrized with respect to beta/2.0 point - thus particle-hole symmetry is assumed and only positive frequencies are taken into account in e.g. single-particle spectral function 
 1
-flag_ignore_zero
+flag_ignore_zero //zero time point is sometimes too expeisive to generate (needs separate Wick decomposition)
 0
 beta
 20.0
@@ -90,7 +90,11 @@ number_of_delta_functions
 100
 omega_int_limit_SP
 10.0
-force_sum_rule
+force_sum_rule //only works if flag_syymetrization=true and flag_ignore_zero=false
+1
+error_tolerance //all points with relative error smaller than this number are neglected
+0.3
+flag_only_positive_conductivity (enforces conductivity to be positive (not applicatble to the single-particle spectral functions)
 1
 
 
@@ -170,10 +174,21 @@ public:
 	}
 	void spectral_func_values::set_omega_values()
 	{
-		double delta_omega=omega_max_display/(double)(N_display_omega_points);
-		for(int count_point=0; count_point<number_points; count_point++)
+		if(flag_symmetrization)
+		{	
+			double delta_omega=omega_max_display/(double)(N_display_omega_points);
+			for(int count_point=0; count_point<number_points; count_point++)
+			{
+				omega_array[count_point]=delta_omega*((double)count_point+0.5);
+			}		
+		}
+		else
 		{
-			omega_array[count_point]=delta_omega*((double)count_point+0.5);
+			double delta_omega=2.0*omega_max_display/(double)(N_display_omega_points);
+			for(int count_point=0; count_point<number_points; count_point++)
+			{
+				omega_array[count_point]=-omega_max_display + delta_omega*((double)count_point+0.5);
+			}
 		}
 	}
 
@@ -255,7 +270,15 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 	template <class spectral_func_model_to_add_data>
 	void add_data(spectral_func_model_to_add_data* cond, int data_index, spectral_func_values* pVal)
 	{
-		double delta_omega=omega_max_display/(double)(N_display_omega_points);
+		double delta_omega=0.0;
+		if(flag_symmetrization)
+		{	
+			delta_omega=omega_max_display/(double)(N_display_omega_points);
+		}
+		else
+		{
+			 delta_omega=2.0*omega_max_display/(double)(N_display_omega_points);
+		}
 		if(data_index<pVal->spectral_func_array[0].N_conf)
 		{
 			for(int count_point=0; count_point<pVal->number_points; count_point++)
@@ -282,7 +305,6 @@ double deviation_action(double* current_correlator, double* error_correlator,spe
     delete[] current_correlator_reconstructed;
     return delta_current;	
 }
-
 
 
 template<class spectral_func_model>
@@ -470,7 +492,7 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 				double action_buffer=action_current[count_stream][count_temperature];
 				action_current[count_stream][count_temperature]=action_current[count_stream][count_temperature+1];
 				action_current[count_stream][count_temperature+1]=action_buffer;
- 				acceptance_count_exchange[count_stream][count_temperature]+=1.0;
+ 				acceptance_count_exchange[count_stream][count_temperature]+=1.0; 
 			}
 		    }
 		}
@@ -583,10 +605,10 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			char filename_correlators_current[1000];
 			sprintf(filename_correlators_current, "%s/correlators_running_averages.txt",log_dir);
 			FILE* file_out_correlators_current=fopen(filename_correlators_current, "w");
-			fprintf(file_out_correlators_current, "#Euclidean time index\tcorrelator_initial\tcorrelator_initial_error\tcorrelaotrsT1...\n");
+			fprintf(file_out_correlators_current, "#Euclidean time index\tEuclidean time real\tcorrelator_initial\tcorrelator_initial_error\tcorrelaotrsT1...\n");
 			for(int t_index=0; t_index<Nt_intervals_half; t_index++)
 			{
-				fprintf(file_out_correlators_current, "%d\t%.15le\t%.15le\t", t_index, current_correlator[t_index], error_correlator[t_index]*error_min);
+				fprintf(file_out_correlators_current, "%d\t%.15le\t%.15le\t%.15le\t", t_index,  euclidean_time(t_index),  current_correlator[t_index], error_correlator[t_index]*error_min);
 				for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
 	    		{
 					fprintf(file_out_correlators_current, "%.15le\t", current_correlator_reconstructed[count_temperature][t_index]/(double)analysis_interval/(double)N_streams_cond);
@@ -896,7 +918,7 @@ int main(int argc, char ** argv)
 	char logs_directory[1000];
 	sprintf(logs_directory, "%s", argv[2]);
 
-
+	int Nt_intervals_estimate=0;
 	//input of parameters
 	{
 	    char input_file_name[1000];
@@ -926,17 +948,18 @@ int main(int argc, char ** argv)
 		if(flag_symmetrization)
 		{
 			if(Nt_intervals_initial%2==0)
-				Nt_intervals_half=Nt_intervals_initial/2+1;
+				Nt_intervals_estimate=Nt_intervals_initial/2+1;
 			else
-				Nt_intervals_half=(Nt_intervals_initial-1)/2+1;
+				Nt_intervals_estimate=(Nt_intervals_initial-1)/2+1;
 		}
 		else
 		{
-			Nt_intervals_half=Nt_intervals_initial;
+			Nt_intervals_estimate=Nt_intervals_initial;
 		}
 
 		if(flag_ignore_zero)
-			Nt_intervals_half--;
+			Nt_intervals_estimate--;
+		
 
 	    SKIP_COMMENT_LINE(input_file);
 	    res_scanf=fscanf(input_file, "%d", &model_index   );
@@ -980,6 +1003,7 @@ int main(int argc, char ** argv)
 
 	    SKIP_COMMENT_LINE(input_file);
 	    res_scanf=fscanf(input_file, "%le", &omega_max_display   );
+		omega_max_display =fabs(omega_max_display );
 	    SKIP_REMAINING_CHARS(input_file);
 
 	    SKIP_COMMENT_LINE(input_file);
@@ -992,12 +1016,20 @@ int main(int argc, char ** argv)
 
 		SKIP_COMMENT_LINE(input_file);
 	    res_scanf=fscanf(input_file, "%le", &omega_int_limit_SP);
+		omega_int_limit_SP=fabs(omega_int_limit_SP); 
 	    SKIP_REMAINING_CHARS(input_file);
 
 		SKIP_COMMENT_LINE(input_file);
 	    res_scanf=fscanf(input_file, "%d", &force_sum_rule);
 	    SKIP_REMAINING_CHARS(input_file);
 
+		SKIP_COMMENT_LINE(input_file);
+	    res_scanf=fscanf(input_file, "%le", &relative_error_tolerance);
+	    SKIP_REMAINING_CHARS(input_file);
+
+		SKIP_COMMENT_LINE(input_file);
+	    res_scanf=fscanf(input_file, "%d", &flag_only_positive_conductivity);
+	    SKIP_REMAINING_CHARS(input_file);
 
 	    fclose(input_file);
 	    
@@ -1018,7 +1050,7 @@ int main(int argc, char ** argv)
 		fprintf(log_file, "flag_ignore_zero=%d\n",flag_ignore_zero );
 
 		fprintf(log_file, "beta =%le\n", beta );
-		fprintf(log_file, "Nt_intervals_real=%d\n",Nt_intervals_half );
+		fprintf(log_file, "Nt_intervals_estimate(not taking into accout error tolerance)=%d\n",Nt_intervals_estimate);
 
 	    fprintf(log_file, "model_index=%d\n", model_index );
 	    fprintf(log_file, "N_streams_cond=%d\n",  N_streams_cond   );
@@ -1038,13 +1070,17 @@ int main(int argc, char ** argv)
 		fprintf(log_file, "N_SP_delta_functions_omega=%d\n", N_SP_delta_functions_omega );
 		fprintf(log_file, "omega_int_limit_SP=%le\n", omega_int_limit_SP );
 		fprintf(log_file, "force_sum_rule=%d\n", force_sum_rule );
+		fprintf(log_file, "relative_error_tolerance=%.15le\n", relative_error_tolerance);
+		fprintf(log_file, "flag_only_positive_conductivity=%d\n", flag_only_positive_conductivity);
+
+
 	}
     	fflush(log_file);
 
 	fprintf(log_file, "input correlator=%s\nbeta=%.15le\nNt=%d\n\n", argv[3], beta, Nt_intervals_initial);
-	double *error_symmetrical=new double[Nt_intervals_half];
-	double *correlator_symmetrical=new double[Nt_intervals_half];
-    	fflush(log_file);
+	std::vector<double> error_symmetrical_array;
+	std::vector<double> correlator_symmetrical_array;
+ 	fflush(log_file);
 	{//input correlator data
 		FILE* file_in=fopen(argv[3], "r");
 		FILE* file_in_base;
@@ -1084,18 +1120,34 @@ int main(int argc, char ** argv)
 				}
 				if(count_t_real==0 || count_t_real==Nt_intervals_initial-count_t_real)
 				{
-					correlator_symmetrical[count_t_symm]=correlator_initial[count_t_real];
-					error_symmetrical[count_t_symm]=error_initial[count_t_real];
+
+					double current_corr=correlator_initial[count_t_real];
+					double current_err=error_initial[count_t_real];
+					if(fabs( current_err/current_corr)<relative_error_tolerance)
+					{
+						correlator_symmetrical_array.push_back( current_corr);
+						error_symmetrical_array.push_back( current_err);
+						euclidena_time_array.push_back(delta_euclidean_time*(double)count_t_real);
+					}
 				}
 				else
 				{
-					correlator_symmetrical[count_t_symm]=0.5*(correlator_initial[count_t_real]+correlator_initial[Nt_intervals_initial-count_t_real]);
-					error_symmetrical[count_t_symm]=0.5*sqrt(pow(error_initial[count_t_real],2.0)+pow(error_initial[Nt_intervals_initial-count_t_real], 2.0));
+					{
+
+						double current_corr=0.5*(correlator_initial[count_t_real]+correlator_initial[Nt_intervals_initial-count_t_real]);
+						double current_err=0.5*sqrt(pow(error_initial[count_t_real],2.0)+pow(error_initial[Nt_intervals_initial-count_t_real], 2.0));
+						if(fabs( current_err/current_corr)<relative_error_tolerance)
+						{
+							correlator_symmetrical_array.push_back( current_corr);
+							error_symmetrical_array.push_back( current_err);
+							euclidena_time_array.push_back(delta_euclidean_time*(double)count_t_real);
+						}
+					}
 				}
 				count_t_symm++;
 				count_t_real++;
 
-				if(count_t_symm==Nt_intervals_half)
+				if(count_t_symm==Nt_intervals_estimate)
 					break;
 			}
 		}
@@ -1111,12 +1163,18 @@ int main(int argc, char ** argv)
 					continue;
 				}
 				{
-					correlator_symmetrical[count_t_symm]=correlator_initial[count_t_real];
-					error_symmetrical[count_t_symm]=error_initial[count_t_real];
+					double current_corr=correlator_initial[count_t_real];
+					double current_err=error_initial[count_t_real];
+					if(fabs( current_err/current_corr)<relative_error_tolerance)
+					{
+						correlator_symmetrical_array.push_back( current_corr);
+						error_symmetrical_array.push_back( current_err);
+						euclidena_time_array.push_back(delta_euclidean_time*(double)count_t_real);
+					}
 				}
 				count_t_symm++;
 				count_t_real++;
-				if(count_t_symm==Nt_intervals_half)
+				if(count_t_symm==Nt_intervals_estimate)
 					break;
 			}
 		}
@@ -1125,10 +1183,20 @@ int main(int argc, char ** argv)
 		delete[] error_initial;
 	}	
 
+
+	Nt_intervals_half=correlator_symmetrical_array.size();
+	fprintf(log_file, "Nt_intervals_real (taking into account error tolerance)=%d\n",Nt_intervals_half );
+
+	if(Nt_intervals_half<=0)
+		return 0;
+
+	double *error_symmetrical=new double[Nt_intervals_half];
+	double *correlator_symmetrical=new double[Nt_intervals_half];
+
 	for(int count_t=0; count_t<Nt_intervals_half; count_t++)
 	{
-	     correlator_symmetrical[count_t]*=factor_multiplication_current;
-	     error_symmetrical[count_t]*=factor_multiplication_current;
+	     correlator_symmetrical[count_t]=correlator_symmetrical_array[count_t]*factor_multiplication_current;
+	     error_symmetrical[count_t]=error_symmetrical_array[count_t]*factor_multiplication_current;
 	}
 
 	//rescaling of the error bar
@@ -1149,9 +1217,9 @@ int main(int argc, char ** argv)
 
 
 	//sum rule
-	if(flag_ignore_zero && force_sum_rule)
+	if( (flag_ignore_zero || !flag_symmetrization) && force_sum_rule)
 	{
-		fprintf(log_file, "discrepancy between sum rule and ignoring the zeroth value of correlator\n");
+		fprintf(log_file, "discrepancy between sum rule and symmetrization of correlator or ignoring the zeroth value of correlator\n");
 		fflush(log_file);
 		return 0;
 	}

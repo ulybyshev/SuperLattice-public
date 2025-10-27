@@ -3,6 +3,15 @@
 #include <vector> 
 
 
+enum class sign_processing {
+	full, //full sign processing
+    only_positive,//only configurations with positive sign are taken into account
+	only_negative,//only configurations with negative sign are taken into account
+    signless //sign is not taken into account at all
+};
+
+
+
 class observ_data//class for history of observable values
 {
 public:
@@ -22,23 +31,20 @@ public:
 		}
 	}
 
-	//if flag_sign_choice=0 - we take all sign values;
-	//if positive - we take only positive sign values
-	//if negative - we take only negative sign values
 	template <typename observable_type>
-	observ_data(std::vector<observable_type>* initial_data, std::vector<complex>* initial_data_sign, int flag_sign_choice=0)
+	observ_data(std::vector<observable_type>* initial_data, std::vector<complex>* initial_data_sign, sign_processing flag_sign_choice=sign_processing::full)
 	{
 		//define dataset size
 		N_conf=0;
 		for(unsigned long int count=0; count<initial_data->size(); count++)
 		{
-		    if(flag_sign_choice==0)
+		    if(flag_sign_choice==sign_processing::full || flag_sign_choice==sign_processing::signless)
 			N_conf++;
 		    else
 		    {
-			if(flag_sign_choice>0 && (initial_data_sign->at(count)).re>0.0)
+			if(flag_sign_choice==sign_processing::only_positive && (initial_data_sign->at(count)).re>0.0)
 			    N_conf++;
-			else if(flag_sign_choice<0 && (initial_data_sign->at(count)).re<0.0)
+			else if(flag_sign_choice==sign_processing::only_negative && (initial_data_sign->at(count)).re<0.0)
 			    N_conf++;
 		    }
 		}
@@ -46,17 +52,21 @@ public:
 		unsigned long int  i=0;
 		for(unsigned long int count=0; count<initial_data->size(); count++)
 		{
-		    if(flag_sign_choice==0)
+		    if(flag_sign_choice==sign_processing::full)
 		    {
-			data[i]=complex(initial_data->at(count).re,initial_data->at(count).im) *(initial_data_sign->at(count)).re;i++;
+				data[i]=complex(initial_data->at(count).re,initial_data->at(count).im) *complex((initial_data_sign->at(count)).re, (initial_data_sign->at(count)).im);i++;
 		    }
+			else if(flag_sign_choice==sign_processing::signless)
+		    {
+				data[i]=complex(initial_data->at(count).re,initial_data->at(count).im);i++;
+		    }			
 		    else
 		    {
-			if(flag_sign_choice>0 && (initial_data_sign->at(count)).re>0.0) //in this case the sign is disregarded
+			if(flag_sign_choice==sign_processing::only_positive && (initial_data_sign->at(count)).re>0.0) //in this case the sign is disregarded
 			{
 			    data[i]=complex(initial_data->at(count).re,initial_data->at(count).im);i++;
 			}
-			else if(flag_sign_choice<0 && (initial_data_sign->at(count)).re<0.0)
+			else if(flag_sign_choice==sign_processing::only_negative && (initial_data_sign->at(count)).re<0.0)
 			{
 			    data[i]= complex(initial_data->at(count).re,initial_data->at(count).im);i++;
 			}

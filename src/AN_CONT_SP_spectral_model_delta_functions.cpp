@@ -2,7 +2,7 @@
 
 
 //to change for a new model
-double omega_int_limit_SP=12.0;
+double omega_int_limit_SP=12.0; //these values are only used as by-default ones, real values are taken from the input file
 int N_SP_delta_functions_omega=100;
 	SP_model_delta_functions::SP_model_delta_functions()
 	{
@@ -18,8 +18,13 @@ int N_SP_delta_functions_omega=100;
 		    indexes_varying_parameters[count_parameter]=count_parameter;
 		    //even indexes - positions of delta functions, odd - coefficients in fron of them
 		    if(count_parameter%2==0)
-			conductivity_initial_parameters[count_parameter]= omega_int_limit_SP/((double)number_parameters)*(double)count_parameter;
-		    else
+			{
+				if(flag_symmetrization)//if correlator is symetrized - only positive frequencies are considered, otherwise yll frequencies are taken into account
+					conductivity_initial_parameters[count_parameter]= omega_int_limit_SP/((double)number_parameters)*(double)count_parameter;
+				else
+					conductivity_initial_parameters[count_parameter]= -omega_int_limit_SP + 2.0*omega_int_limit_SP/((double)number_parameters)*(double)count_parameter;
+			}
+			else
             {
                 if(!force_sum_rule)
 			        conductivity_initial_parameters[count_parameter]=0.01;
@@ -125,8 +130,10 @@ int N_SP_delta_functions_omega=100;
 				double current_omega=this->conductivity_parameters[2*count_parameter];
 				double current_C=this->conductivity_parameters[2*count_parameter+1];
 
-				current_correlator[count_euclidean_time]+=(current_C/__PI)*(cosh(current_omega*(current_euclidean_time-beta/2.0))/cosh(current_omega*beta/2.0));
-
+				if(flag_symmetrization)
+					current_correlator[count_euclidean_time]+=(current_C/__PI)*(cosh(current_omega*(current_euclidean_time-beta/2.0))/cosh(current_omega*beta/2.0));
+				else
+					current_correlator[count_euclidean_time]+=(current_C/(2.0*__PI))*(exp(-current_omega*current_euclidean_time)/(exp(-current_omega*beta)+1.0));
 			}
 		}
 	}
@@ -170,8 +177,16 @@ double SP_model_delta_functions::control_sum_rule()
 		{
 			double current_omega=this->conductivity_parameters[2*count_parameter];
 			double current_C=this->conductivity_parameters[2*count_parameter+1];
-			if (current_omega<-1.0e-10 || current_omega>omega_int_limit_SP)
-			    return false;
+			if(flag_symmetrization)
+			{
+				if (current_omega<-1.0e-10 || current_omega>omega_int_limit_SP)
+			   	 return false;
+			}
+			else
+			{
+				if (current_omega<-omega_int_limit_SP || current_omega>omega_int_limit_SP)
+			   	 	return false;				
+			}
 			if (current_C<-1.0e-10)
 			    return false;
 		}
@@ -186,8 +201,16 @@ double SP_model_delta_functions::control_sum_rule()
 			if(count_parameter%2==0)
 			{
 			    double current_omega=this->conductivity_parameters[count_parameter];
-			    if (current_omega<-1.0e-10 || current_omega>omega_int_limit_SP)
-				return false;
+				if(flag_symmetrization)
+				{
+					if (current_omega<-1.0e-10 || current_omega>omega_int_limit_SP)
+			   		 return false;
+				}
+				else
+				{
+					if (current_omega<-omega_int_limit_SP || current_omega>omega_int_limit_SP)
+			   	 	return false;				
+				}
 			}
 			else
 			{
@@ -203,10 +226,17 @@ double SP_model_delta_functions::control_sum_rule()
 	double SP_model_delta_functions::value(double omega_min, double omega_max)
 	{
 		double omega=0.5*(omega_min+omega_max);
-
-		if(omega>omega_int_limit_SP || omega<0.0)
-		    return 0;
 		
+		if(flag_symmetrization)
+		{
+			if(omega>omega_int_limit_SP || omega<0.0)
+		    	return 0;
+		}
+		else
+		{
+			if(omega>omega_int_limit_SP || omega<-omega_int_limit_SP)
+		    	return 0;			
+		}
 		double result=0.0;
 		
 		for(int count_parameter=0; count_parameter<number_parameters/2;count_parameter++)

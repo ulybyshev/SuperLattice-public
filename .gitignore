@@ -8,6 +8,9 @@
 *.synctex.gz
 *.fls
 *.log
+*.bbl
+*.blg
+*.toc
 build/bin/*
 build/obj/*
 !build/*.gitkeep

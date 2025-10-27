@@ -242,19 +242,24 @@ void kill_ED_operators_observables()
     delete[] ED_operators_observables.op_index2;
 }
 
-operator_create_annihilate a_plus(int dir1, int dir2, int sublat, bool spin)
+general_operator a_plus(int dir1, int dir2, int sublat, bool spin)
 //creation-annihilation operators for unit cell, sublttice and spin
 {
     long int index_site_in;
     int dir1_norm=(dir1%ED_operators_observables.Plat->N1+ED_operators_observables.Plat->N1)%ED_operators_observables.Plat->N1;//periodical boundary conditions 
     int dir2_norm=(dir2%ED_operators_observables.Plat->N2+ED_operators_observables.Plat->N2)%ED_operators_observables.Plat->N2;
     index_site_in=ED_operators_observables.Plat->array_of_spin_orbitals[ED_operators_observables.Plat->index_spin_orbital(dir1_norm, dir2_norm, sublat,spin)].index_inside_Hamiltonian;
+    if((spin!=0 && spin!=1) || sublat<0 || sublat>=ED_operators_observables.Plat->array_of_spin_orbitals[ED_operators_observables.Plat->index_spin_orbital(dir1_norm, dir2_norm, 0,0)].number_atoms_inside_cell
+                    || ED_operators_observables.Plat->array_of_spin_orbitals[ED_operators_observables.Plat->index_spin_orbital(dir1_norm, dir2_norm, sublat,spin)].vacancy )///check for vacant site
+    {
+        return 0.0;
+    }
     if(!spin)
         index_site_in-=ED_operators_observables.Plat->total_number_orbitals - ED_operators_observables.Plat->number_vacancies;
     return  operator_create_annihilate (index_site_in, spin, true);
 }
 
-operator_create_annihilate a_minus(int dir1, int dir2, int sublat, bool spin)
+general_operator a_minus(int dir1, int dir2, int sublat, bool spin)
 {
     return ~a_plus(dir1, dir2, sublat,  spin);
 }
@@ -263,7 +268,7 @@ unsigned long int full_orbital_index(operator_create_annihilate* p_a)
 {
     unsigned long int result=ED_operators_observables.Plat->index_spin_orbital(p_a->index_site);
     if(!(p_a->spin))
-        result=result+ED_operators_observables.Plat->total_number_orbitals - ED_operators_observables.Plat->number_vacancies;
+        result=result+ED_operators_observables.Plat->total_number_orbitals;//we are interested in full orbital index here, where vacancies are also counted (vacancies are excluded in a_plus function and there is an additional check in getting GF elements while computing observables)
     return result;
 }
 

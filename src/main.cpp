@@ -240,9 +240,9 @@ int main(int argc, char ** argv)
 
 		bool effective_TB_calculation=false;//without potentials it returns to TB calculation - for just 1 sweep
 
-		bool potentials_OK_D=true;
-		bool potentials_OK_C1=true;
-		bool potentials_OK_C2=true;
+		bool potentials_OK_D=false;
+		bool potentials_OK_C1=false;
+		bool potentials_OK_C2=false;
 		if(_QMC_potentialsD)
 		{
 			fprintf(general_log, "QMC potentials D input\n");fflush(general_log);
@@ -282,7 +282,7 @@ int main(int argc, char ** argv)
 			fclose(potentials_out);
 			fclose(potentials_out_plot);
 		}
-		if( (!potentials_OK_D || !potentials_OK_C1 || !potentials_OK_C2) || (!_QMC_potentialsD && !_QMC_potentialsC1 && !_QMC_potentialsC2) )
+		if( (!potentials_OK_D && !potentials_OK_C1 && !potentials_OK_C2) || (!_QMC_potentialsD && !_QMC_potentialsC1 && !_QMC_potentialsC2) )
 		{
 			if(general_log!=NULL)
 			{
@@ -344,6 +344,7 @@ int main(int argc, char ** argv)
 
 		
 			qmc_observables QMC_bindata(LAT_QMC);
+			qmc_observables QMC_bindata_signless(LAT_QMC);//in case if signless processing is needed
 			qmc_simulation QMC_therm(_QMC_therm_Nsweeps, LAT_QMC);
 			QMC_therm.set_update_type(STlocal_update_type::STlocal_basic);
 			QMC_therm.compute_observables=false;
@@ -356,6 +357,10 @@ int main(int argc, char ** argv)
 				QMC_bin.set_update_type(STlocal_update_type::STlocal_basic);
 				QMC_bin.one_bin();
 				QMC_bindata.rebinning(QMC_bin.LAT_OBS_current);
+				if(_QMC_no_sign) //separate output for signless averages 
+				{
+					QMC_bindata_signless.rebinning(QMC_bin.LAT_OBS_current,sign_processing::signless);
+				}
 				//output of current bin and running average
 				{
 					char filename[1024];
@@ -367,23 +372,39 @@ int main(int argc, char ** argv)
 					{
 						char filename[1024];
 						sprintf(filename, "qmc_bin_plus_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization				
-						QMC_bin.LAT_OBS_current->data_processing_output(filename, 1);					
+						QMC_bin.LAT_OBS_current->data_processing_output(filename,sign_processing::only_positive );					
 					}
 					{
 						char filename[1024];
 						sprintf(filename, "qmc_bin_minus_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization				
-						QMC_bin.LAT_OBS_current->data_processing_output(filename,-1);					
+						QMC_bin.LAT_OBS_current->data_processing_output(filename,sign_processing::only_negative);					
 					}
+				}
+				if(_QMC_no_sign) //separate output for signless averages 
+				{
+						char filename[1024];
+						sprintf(filename, "qmc_bin_signless_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization				
+						QMC_bin.LAT_OBS_current->data_processing_output(filename, sign_processing::signless);	
 				}
 				if(count_bins>0)
 				{
 					char filename[1024];
 					sprintf(filename, "qmc_cumulative_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization
 					QMC_bindata.data_processing_output(filename);
+					if(_QMC_no_sign)
+					{
+						char filename[1024];
+						sprintf(filename, "qmc_cumulative_signless_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization
+						QMC_bindata_signless.data_processing_output(filename, sign_processing::signless);
+					}
 				}
 			}
 		
 			QMC_bindata.data_processing_output("QMC_data_output");
+			if(_QMC_no_sign)
+			{
+				QMC_bindata_signless.data_processing_output("QMC_data_signless_output", sign_processing::signless);
+			}
 		}
 
 		FILE* conf_final=fopen_my("QMC_conf_final.txt", "w");

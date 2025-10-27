@@ -561,7 +561,7 @@ omp_set_num_threads(thread_number);
 	else
 		total_omega_bandwith=_observablesOmega_max;
 	double interval_width=total_omega_bandwith/(double)N_intervals;
-	fprintf(file_out_bins, "#omega_bandwidth=%.15le  interval_width=%.15le Energy_min=%.15le\n", total_omega_bandwith, interval_width, _observablesEnergy_min);fflush(file_out_bins);
+	fprintf(file_out_bins, "#omega_bandwidth=%.15le  interval_width(defined by Nt)=%.15le Energy_min=%.15le\n", total_omega_bandwith, interval_width, _observablesEnergy_min);fflush(file_out_bins);
 	for(int count_omega=0; count_omega<N_intervals; count_omega++)
 	{
 		omega_array[count_omega]=interval_width*0.5+(double)count_omega*interval_width;

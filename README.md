@@ -1,6 +1,6 @@
 # Computational Routines for Strongly Correlated Quantum Systems
 
-This repository provides a collection of computational routines implementing various algorithms, primarily for strongly correlated quantum systems. Its main goal is to provide a unified framework where different routines  accept a general second-quantized quantum Hamiltonian in the same input format. This format is also closely aligned with the one used in Density Functional Theory (DFT) codes. This design enables quick data transfer between, e.g. DFT and Quantum Monte Carlo (QMC), as well as a seamless switch between different computational routines within the package. In addition, input files can be (at least partially) generated using the Graphical User Interface provided in the [`./GUI`](./GUI) folder.
+This repository provides a collection of computational routines implementing various algorithms, primarily for strongly correlated quantum systems. Its main goal is to provide a unified framework where different routines  accept a general second-quantized quantum Hamiltonian in the same input format. This format is also closely aligned with the one used in Wannier90 code to describe the band structure. This design enables quick data transfer between, e.g. DFT and Quantum Monte Carlo (QMC), as well as a seamless switch between different computational routines within the package. In addition, input files can be (at least partially) generated using the Graphical User Interface provided in the [`./GUI`](./GUI) folder.
 
 ## Features
 

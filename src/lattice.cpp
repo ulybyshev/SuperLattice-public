@@ -354,7 +354,7 @@ int general_lattice::rearrange_hamiltonian_indexes()
 }
 
 
-int general_lattice::index_spin_orbital(int x_coordinate, int y_coordinate, int index_inside_cell, bool spin)
+int general_lattice::index_spin_orbital(int x_coordinate, int y_coordinate, int index_inside_cell, bool spin) const
 {
 	return index_orbitals_array[x_coordinate][y_coordinate][index_inside_cell][spin];
 }

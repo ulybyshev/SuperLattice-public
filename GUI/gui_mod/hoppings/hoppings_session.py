@@ -33,6 +33,18 @@ def initialize_hopping_session_state(step_labels: Sequence[str]) -> None:
         'use_chemical_potentials': False,
         'chemical_potentials': {},
         'touched_hopping_steps': {index: False for index in range(len(step_labels))},
+        'ORBITAL_IDX':  0,
+        'NXT_HOPP_INDEX':  0,
+        'HOPPINGS':  [],
+        'NN_LVL':  0,
+        'show_circle':  False,
+        'SU2': True,
+        'duplicate_idx': [],
+        'duplicate_hoppings': [],
+        'PBC': "Open",
+        'BC_BOOL': False,
+        'EDITING_MODE': False,
+        'EDIT_CHEMICAL_POTENTIAL': False,
     }
 
     for key, value in defaults.items():

@@ -155,7 +155,7 @@ double conductivity_model_delta_functions::control_sum_rule()
 			double current_C=this->conductivity_parameters[2*count_parameter+1];
 			if (current_omega<-1.0e-10 || current_omega>omega_int_limit)
 			    return false;
-			if (current_C<-1.0e-10)
+			if (current_C<-1.0e-10 && flag_only_positive_conductivity)
 			    return false;
 		}
 		return true;
@@ -175,7 +175,7 @@ double conductivity_model_delta_functions::control_sum_rule()
 			else
 			{
 			    double current_C=this->conductivity_parameters[count_parameter];
-			    if (current_C<-1.0e-10)
+			    if (current_C<-1.0e-10 && flag_only_positive_conductivity)
 				return false;
 			}
 		}

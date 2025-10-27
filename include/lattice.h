@@ -65,7 +65,7 @@ public:
     int rearrange_hamiltonian_indexes(); //returns size of Hamiltonian taking into account vacancies and taking into account spin
 	int index_spin_orbital_initial(int x_coordinate, int y_coordinate, int index_inside_cell, bool spin);//return index of spin orbital in the fill 1D array of orbitals
 	//using blind search through orbitals
-	int index_spin_orbital(int x_coordinate, int y_coordinate, int index_inside_cell, bool spin);//return index of spin orbital in the fill 1D array of orbitals
+	int index_spin_orbital(int x_coordinate, int y_coordinate, int index_inside_cell, bool spin) const;//return index of spin orbital in the fill 1D array of orbitals
 	//using array index_orbitals_array
 	int index_spin_orbital_initial(int hamiltonian_index);//return index of spin orbital in the fill 1D array of orbitals
 	//using blind search

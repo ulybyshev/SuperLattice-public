@@ -592,7 +592,7 @@ Value(s) & Description \\
 \label{subsec:2part_space}
 These spatial correlators are computed in momentum space assuming translational symmetry: 
 \begin{equation}
-C^{(i)}_{R}(\vec k, \tau)=\frac {1}{N_{cells}}\langle \sum_{\vec X, \vec Y} e^{-i \vec k (\vec X - \vec Y)} \hat O^{(i)}_{\vec X} \hat {O^{(i)}}^\dag_{\vec Y} \rangle,
+C^{(i)}_{R}(\vec k)=\frac {1}{N_{cells}}\langle \sum_{\vec X, \vec Y} e^{-i \vec k (\vec X - \vec Y)} \hat O^{(i)}_{\vec X} \hat {O^{(i)}}^\dag_{\vec Y} \rangle,
 \label{eq:2part_space_corr}
 \end{equation}
 where operators are defined using expressions \ref{eq:2part_reg_corr_op} and \ref{eq:2part_reg_corr_opC} for \textit{normal} and \textit{Cooper} mode correspondingly. 
@@ -608,7 +608,11 @@ It is possible to use the internally defined algebra of creation–annihilation 
 
 
 Listing~\ref{lst:user-def-obs} provides an example of such a definition, with comments highlighting the most important variables and functions required for writing general operator expressions. Once the user modifies the \texttt{user\_definition\_ED\_operators} function, the code should be recompiled (see the \texttt{README.md} file), and the computation of the observables can be triggered using the \texttt{-QMC\_ED\_obs} command-line option. As a result, the thermal average of each observable is computed, and all Euclidean time displaced correlators of these observables are also evaluated according to their specification within the \texttt{user\_definition\_ED\_operators} function.
-
+In this case, the second operator in the correlator is not conjugated:
+\begin{equation}
+S^{(1,2)}_{Op.}(\tau)=\langle \hat J^{(1)}(\tau) \hat {J^{(2)}}(0)  \rangle,
+\end{equation}
+ thus one should define conjugated operator manually if needed so. 
 
 
 \begin{minipage}{\linewidth}
@@ -708,6 +712,7 @@ Option & Parameter & Description \\
 
 In general, one should provide at least \texttt{-logs}   \texttt{-geometry}  and \texttt{-hoppings} options for the program to start. Without \texttt{-QMC} option it will default to tight-binding or projection computations. If no information on interactions is provided (neither of 3 interactions is defined), it will also default to tight-binding computation of observables. The command-line options listed in the table \ref{tb:options} should be accompanied by the command-line options describing the observables to compute (see section  \ref{sec:obs}).  
 
+\textbf{IMPORTANT NOTE:} For better performance, number of Euclidean time slices should be ideally equal to $N_t=p 2^k$, where $k$ is as large as possible. Optimal performance is reached when $N_t=2^k$. 
 
 
 \subsection{Postprocessing}
@@ -739,7 +744,7 @@ Filename & Type of observable \\
 \end{table}
 
 
-Postprocessing includes averaging over bins from all QMC runs and performing analytical continuation for time-displaced observables. The example folder  contains two Python routines for averaging bin data of general two-particle correlators. The results of this averaging are placed in the corresponding \texttt{QMC\_processing} folders in a format ready for further analytical continuation. Parameters for the analytical continuation are specified in the \texttt{parameters\_an\_cont.txt} file. The Python processing routines also create launch scripts for the analytical continuation program in each processing folder; however, they do not execute the analytical continuation automatically — this must be done by the user.
+Postprocessing includes averaging over bins from all QMC runs and performing analytical continuation for time-displaced observables. The example folder  contains two Python routines for averaging bin data of general two-particle correlators. The results of this averaging are placed in the corresponding \texttt{QMC\_processing} folders in a format ready for further analytical continuation. Parameters for the analytical continuation are specified in the \texttt{parameters\_an\_cont.txt} file. Meaning of these parameters can be found in \texttt{src/main\_an\_cont.cpp}. The Python processing routines also create launch scripts for the analytical continuation program in each processing folder; however, they do not execute the analytical continuation automatically — this must be done by the user.
 
 
 

@@ -7,7 +7,7 @@ beta
 Nt_intervals_full
 64
 model_index
-10
+0
 N_streams_cond
 8
 cond_temperature_start
@@ -36,3 +36,7 @@ omega_int_limit_SP
 10.0
 force_sum_rule
 0
+error_tolerance
+0.3
+flag_only_positive_conductivity
+1

@@ -406,9 +406,11 @@ int qmc_observables::compute_particle_numbers(complex_square_dense_matrix** equa
 int qmc_observables::compute_ED_equal_time_obs(complex_square_dense_matrix** equal_time_GF)
 {
 	Wick_decomposition<Wick_term>* initial_wick_decomposition=&(ED_operators_observables.ED_eq_time_observables_wick[ED_equal_time_observables_indexes[0]]);
-	long int N_operations=10*initial_wick_decomposition->N_terms*initial_wick_decomposition->GF_determinants[0].det_size*initial_wick_decomposition->GF_determinants[0].det_size*initial_wick_decomposition->GF_determinants[0].det_size;
 
+
+	long int N_operations=10*initial_wick_decomposition->N_terms*initial_wick_decomposition->GF_determinants[0].det_size*initial_wick_decomposition->GF_determinants[0].det_size*initial_wick_decomposition->GF_determinants[0].det_size;
 	int number_parallel_threads_local=preferrable_number_threads_linalg(N_ED_equal_time_observables,N_operations);
+	if(number_parallel_threads_local!=1) //if it is possible to successfully parallelise over different observables
 	parallel_for(N_ED_equal_time_observables, number_parallel_threads_local, [&](int index_obs) {		
 		Wick_decomposition<Wick_term>* current_wick_decomposition; 
 		current_wick_decomposition=&(ED_operators_observables.ED_eq_time_observables_wick[ED_equal_time_observables_indexes[index_obs]]);
@@ -452,6 +454,63 @@ int qmc_observables::compute_ED_equal_time_obs(complex_square_dense_matrix** equ
 						ED_equal_time_observables[index_obs].back()=corr_result;
 
 	});
+	else //attempt of parallelization inside each observable separately
+	{
+		for(int index_obs=0; index_obs<N_ED_equal_time_observables; index_obs++)
+		{
+			Wick_decomposition<Wick_term>* current_wick_decomposition; 
+			current_wick_decomposition=&(ED_operators_observables.ED_eq_time_observables_wick[ED_equal_time_observables_indexes[index_obs]]);
+			long int N_operations=10*current_wick_decomposition->GF_determinants[0].det_size*current_wick_decomposition->GF_determinants[0].det_size*current_wick_decomposition->GF_determinants[0].det_size;
+			int number_parallel_threads_local=preferrable_number_threads_linalg(current_wick_decomposition->N_terms,N_operations);
+			complex* g_term=new complex[number_parallel_threads_local];
+			unsigned long int batch_size=current_wick_decomposition->N_terms/number_parallel_threads_local;
+				parallel_for(number_parallel_threads_local, number_parallel_threads_local, [&](unsigned long int batch_links) {
+					for(unsigned long int link=batch_links*batch_size; link< (batch_links!=number_parallel_threads_local-1 ? (batch_links+1)*batch_size : current_wick_decomposition->N_terms); link++)
+					{
+							//formation of determinant
+							if(current_wick_decomposition->GF_determinants[link].det_size==0)
+							{
+								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].constant_factor;
+							}
+							else if(current_wick_decomposition->GF_determinants[link].det_size==1)
+							{
+								complex GF_element=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[0],  current_wick_decomposition->GF_determinants[link].GF_index2[0]);
+								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].constant_factor*GF_element;
+							}
+							else if (current_wick_decomposition->GF_determinants[link].det_size==2)
+							{
+								complex GF_element00=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[0],  current_wick_decomposition->GF_determinants[link].GF_index2[0]);
+								complex GF_element01=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[0],  current_wick_decomposition->GF_determinants[link].GF_index2[1]);
+								complex GF_element10=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[1],  current_wick_decomposition->GF_determinants[link].GF_index2[0]);
+								complex GF_element11=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[1],  current_wick_decomposition->GF_determinants[link].GF_index2[1]);
+								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].constant_factor*(GF_element00*GF_element11 - GF_element01*GF_element10);
+							}
+							else 
+							{//formation of full determinant
+								complex_square_dense_matrix current_det(current_wick_decomposition->GF_determinants[link].det_size);
+								for(int det_index1=0; det_index1<current_wick_decomposition->GF_determinants[link].det_size; det_index1++)
+								for(int det_index2=0; det_index2<current_wick_decomposition->GF_determinants[link].det_size; det_index2++)
+								{
+									current_det.set_element(det_index1, det_index2, element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[det_index1],  current_wick_decomposition->GF_determinants[link].GF_index2[det_index2]));
+								}
+								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].constant_factor*current_det.determinant();
+							}
+						}					
+				});
+
+
+			complex full_g_term(0.0,0.0);
+			for(int count_thread=0; count_thread<number_parallel_threads_local; count_thread++)
+			{
+				full_g_term=full_g_term+g_term[count_thread];
+			}
+			complex_template<float> corr_result=ED_equal_time_observables[index_obs].back();
+
+			corr_result=corr_result+complex_template<float>(full_g_term.re,full_g_term.im);
+			ED_equal_time_observables[index_obs].back()=corr_result;
+			delete[] g_term;
+		}
+	}
 
 	return 1;
 }
@@ -1308,15 +1367,27 @@ int qmc_observables::compute_single_electron_GF(int time0, bool spin0, bool spin
 
 
 //rebinning is only possible for equivalent bins, 
-//thus not possible for data selected on the basis of the sign, since the effective
+//thus not possible for data selected on the basis of the sign (only_positive or only_negative cases in sign_processing flag), since the effective
 // binsize (number of positive and negative configurations) can substancially vary in that case
 //Hence the bins have different weight in the final statistical sum
-void qmc_observables::rebinning(qmc_observables* bindata)
+int qmc_observables::rebinning(qmc_observables* bindata, sign_processing flag_sign_choice)
 {
+	if(flag_sign_choice==sign_processing::only_positive || flag_sign_choice==sign_processing::only_negative)
+	{//rebinning is not possible
+		return 0;
+	}
 	complex av_sign_eq_time, err_sign_eq_time;
 	complex av_sign_time_displaced, err_sign_time_displaced;
-	COMPUTE_AVERAGE_ERROR(bindata->sign_equal_time, av_sign_eq_time, err_sign_eq_time);
-	COMPUTE_AVERAGE_ERROR(bindata->sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced);
+	if(flag_sign_choice==sign_processing::full)
+	{
+		COMPUTE_AVERAGE_ERROR(bindata->sign_equal_time, av_sign_eq_time, err_sign_eq_time);
+		COMPUTE_AVERAGE_ERROR(bindata->sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced);
+	}
+	else
+	{
+		 av_sign_eq_time=1.0;  err_sign_eq_time=0.0;
+		av_sign_time_displaced=1.0; err_sign_time_displaced=0.0;
+	}
 
 	long int N_operations=global_k_values_storage.N_k*4*LAT_QMC_current->Plat_general->number_repeated_orbitals*LAT_QMC_current->Plat_general->number_repeated_orbitals*
 									20*bindata->sign_time_displaced.size();
@@ -1330,10 +1401,10 @@ void qmc_observables::rebinning(qmc_observables* bindata)
 		for(int sublat=0;  sublat < LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat++)
 		{
 			complex current_GF_av, current_GF_err;
-			COMPUTE_AVERAGE_ERROR_SIGN(bindata->single_electron_GF[index_single_electron_GF(k_general,  spin0, spin, sublat0, sublat, time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err);
+			COMPUTE_AVERAGE_ERROR_SIGN(bindata->single_electron_GF[index_single_electron_GF(k_general,  spin0, spin, sublat0, sublat, time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
 
 			complex current_GF_sign_av;
-			current_GF_sign_av=current_GF_av/av_sign_time_displaced.re;
+			current_GF_sign_av=current_GF_av/av_sign_time_displaced;
 			
 			single_electron_GF[index_single_electron_GF(k_general,  spin0, spin, sublat0, sublat, time_GF)].push_back(complex_template<float>(current_GF_sign_av.re,current_GF_sign_av.im ));
 	
@@ -1349,10 +1420,10 @@ void qmc_observables::rebinning(qmc_observables* bindata)
 		for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 		{
 			complex current_GF_av, current_GF_err;
-			COMPUTE_AVERAGE_ERROR_SIGN(bindata->double_electron_corr[corr_index][index_2electron_corr(k_general, time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err);
+			COMPUTE_AVERAGE_ERROR_SIGN(bindata->double_electron_corr[corr_index][index_2electron_corr(k_general, time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
 
 			complex current_GF_sign_av;
-			current_GF_sign_av=current_GF_av/av_sign_time_displaced.re;
+			current_GF_sign_av=current_GF_av/av_sign_time_displaced;
 			
 			double_electron_corr[corr_index][index_2electron_corr(k_general, time_GF)].push_back(complex_template<float>(current_GF_sign_av.re,current_GF_sign_av.im ));
 	
@@ -1367,10 +1438,10 @@ void qmc_observables::rebinning(qmc_observables* bindata)
 		for(int corr_index=0; corr_index<N_irreg_corr; corr_index++)
 		{
 			complex current_GF_av, current_GF_err;
-			COMPUTE_AVERAGE_ERROR_SIGN(bindata->general_electron_corr[corr_index][ index_general_electron_corr(time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err);
+			COMPUTE_AVERAGE_ERROR_SIGN(bindata->general_electron_corr[corr_index][ index_general_electron_corr(time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
 
 			complex current_GF_sign_av;
-			current_GF_sign_av=current_GF_av/av_sign_time_displaced.re;
+			current_GF_sign_av=current_GF_av/av_sign_time_displaced;
 			
 			general_electron_corr[corr_index][index_general_electron_corr(time_GF)].push_back(complex_template<float>(current_GF_sign_av.re,current_GF_sign_av.im ));
 	
@@ -1384,10 +1455,10 @@ void qmc_observables::rebinning(qmc_observables* bindata)
 		for(int corr_index=0; corr_index<N_ED_corr; corr_index++)
 		{
 			complex current_GF_av, current_GF_err;
-			COMPUTE_AVERAGE_ERROR_SIGN(bindata->ED_corr[corr_index][ index_ED_corr(time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err);
+			COMPUTE_AVERAGE_ERROR_SIGN(bindata->ED_corr[corr_index][ index_ED_corr(time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
 
 			complex current_GF_sign_av;
-			current_GF_sign_av=current_GF_av/av_sign_time_displaced.re;
+			current_GF_sign_av=current_GF_av/av_sign_time_displaced;
 			
 			ED_corr[corr_index][index_ED_corr(time_GF)].push_back(complex_template<float>(current_GF_sign_av.re,current_GF_sign_av.im ));
 	
@@ -1403,10 +1474,10 @@ void qmc_observables::rebinning(qmc_observables* bindata)
 		for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 		{
 			complex current_GF_av, current_GF_err;
-			COMPUTE_AVERAGE_ERROR_SIGN(bindata->formfactors[corr_index][index_formfactor(k_general)],bindata->sign_equal_time, current_GF_av,  current_GF_err);
+			COMPUTE_AVERAGE_ERROR_SIGN(bindata->formfactors[corr_index][index_formfactor(k_general)],bindata->sign_equal_time, current_GF_av,  current_GF_err, flag_sign_choice);
 
 			complex current_GF_sign_av;
-			current_GF_sign_av=current_GF_av/av_sign_eq_time.re;
+			current_GF_sign_av=current_GF_av/av_sign_eq_time;
 			
 			formfactors[corr_index][index_formfactor(k_general)].push_back(complex_template<float>(current_GF_sign_av.re,current_GF_sign_av.im ));
 	
@@ -1416,10 +1487,10 @@ void qmc_observables::rebinning(qmc_observables* bindata)
 	for(int part_index=0; part_index<N_particle_numbers; part_index++)
 	{
 		complex current_part_number_av, current_part_number_err;
-		COMPUTE_AVERAGE_ERROR_SIGN(bindata-> particle_numbers[part_index],bindata->sign_equal_time, current_part_number_av,  current_part_number_err);
+		COMPUTE_AVERAGE_ERROR_SIGN(bindata-> particle_numbers[part_index],bindata->sign_equal_time, current_part_number_av,  current_part_number_err, flag_sign_choice);
 
 		complex current_part_number_sign_av;
-		current_part_number_sign_av=current_part_number_av/av_sign_eq_time.re;
+		current_part_number_sign_av=current_part_number_av/av_sign_eq_time;
 			
 		particle_numbers[part_index].push_back(complex_template<float>( current_part_number_sign_av.re, current_part_number_sign_av.im ));
 	
@@ -1431,10 +1502,10 @@ void qmc_observables::rebinning(qmc_observables* bindata)
 	parallel_for(N_ED_equal_time_observables, number_parallel_threads_local, [&](int   obs_index) {	
 	
 		complex current_obs_av, current_obs_err;
-		COMPUTE_AVERAGE_ERROR_SIGN(bindata->ED_equal_time_observables[obs_index],bindata->sign_equal_time, current_obs_av,  current_obs_err);
+		COMPUTE_AVERAGE_ERROR_SIGN(bindata->ED_equal_time_observables[obs_index],bindata->sign_equal_time, current_obs_av,  current_obs_err, flag_sign_choice);
 
 		complex current_obs_sign_av;
-		current_obs_sign_av=current_obs_av/av_sign_eq_time.re;
+		current_obs_sign_av=current_obs_av/av_sign_eq_time;
 			
 		ED_equal_time_observables[obs_index].push_back(complex_template<float>( current_obs_sign_av.re, current_obs_sign_av.im ));
 	
@@ -1443,27 +1514,33 @@ void qmc_observables::rebinning(qmc_observables* bindata)
 
 	sign_equal_time.push_back(av_sign_eq_time);
 	sign_time_displaced.push_back(av_sign_time_displaced);
+	return 1;
 }
 
-void qmc_observables::data_processing_output(char* filename_template, int flag_sign_choice)
+void qmc_observables::data_processing_output(char* filename_template, sign_processing flag_sign_choice)
 {
 
 	complex av_sign_eq_time(0.0,0.0), err_sign_eq_time(0.0,0.0);
 	complex av_sign_time_displaced(0.0,0.0), err_sign_time_displaced(0.0,0.0);
-	if(flag_sign_choice==0)
+	if(flag_sign_choice== sign_processing::full)
 	{
 		COMPUTE_AVERAGE_ERROR(sign_equal_time, av_sign_eq_time, err_sign_eq_time);
 		COMPUTE_AVERAGE_ERROR(sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced);
+	}
+	else if(flag_sign_choice== sign_processing::signless)
+	{
+		 av_sign_eq_time=1.0;  err_sign_eq_time=0.0;
+		av_sign_time_displaced=1.0; err_sign_time_displaced=0.0;		
 	}
 	else
 	{
 		unsigned long int pos_count_eq=0, neg_count_eq=0;
 		COUNT_POS_NEG(sign_equal_time, pos_count_eq, neg_count_eq);
-		av_sign_eq_time= flag_sign_choice>0 ? (double) pos_count_eq/ (double)( pos_count_eq +  neg_count_eq) : (double) neg_count_eq/ (double)( pos_count_eq +  neg_count_eq) ;
+		av_sign_eq_time= flag_sign_choice== sign_processing::only_positive ? (double) pos_count_eq/ (double)( pos_count_eq +  neg_count_eq) : (double) neg_count_eq/ (double)( pos_count_eq +  neg_count_eq) ;
 		err_sign_eq_time=0.0;
 		unsigned long int pos_count_time=0, neg_count_time=0;
 		COUNT_POS_NEG(sign_time_displaced, pos_count_time, neg_count_time);
-		av_sign_time_displaced= flag_sign_choice>0 ? (double) pos_count_time/ (double)( pos_count_time +  neg_count_time) : (double) neg_count_time/ (double)( pos_count_time +  neg_count_time) ;
+		av_sign_time_displaced= flag_sign_choice== sign_processing::only_positive ? (double) pos_count_time/ (double)( pos_count_time +  neg_count_time) : (double) neg_count_time/ (double)( pos_count_time +  neg_count_time) ;
 		err_sign_time_displaced=0.0;
 	}
 
@@ -1506,9 +1583,9 @@ if(_QMC_corr1)
 				COMPUTE_AVERAGE_ERROR_SIGN(single_electron_GF[index_single_electron_GF(true_index,  spin0, spin, sublat0, sublat, time_GF)],sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
 
 				complex current_GF_sign_av, current_GF_sign_err;
-				if(flag_sign_choice==0)
+				if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 				{
-					current_GF_sign_av=current_GF_av/av_sign_time_displaced.re;
+					current_GF_sign_av=current_GF_av/av_sign_time_displaced;
 					current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
 					current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
 				}
@@ -1572,9 +1649,9 @@ for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 			COMPUTE_AVERAGE_ERROR_SIGN(double_electron_corr[corr_index][index_2electron_corr(true_index, time_GF)],sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
 
 			complex current_GF_sign_av, current_GF_sign_err;
-			if(flag_sign_choice==0)
+			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
-				current_GF_sign_av=current_GF_av/av_sign_time_displaced.re;
+				current_GF_sign_av=current_GF_av/av_sign_time_displaced;
 				current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
 				current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
 			}
@@ -1631,9 +1708,9 @@ for(int corr_index=0; corr_index<N_irreg_corr; corr_index++)
 
 			complex current_GF_sign_av, current_GF_sign_err;
 
-			if(flag_sign_choice==0)
+			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
-				current_GF_sign_av=current_GF_av/av_sign_time_displaced.re;
+				current_GF_sign_av=current_GF_av/av_sign_time_displaced;
 				current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
 				current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
 			}
@@ -1691,9 +1768,9 @@ for(int corr_index=0; corr_index<N_ED_corr; corr_index++)
 			COMPUTE_AVERAGE_ERROR_SIGN(ED_corr[corr_index][index_ED_corr(time_GF)],sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
 
 			complex current_GF_sign_av, current_GF_sign_err;
-			if(flag_sign_choice==0)
+			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
-				current_GF_sign_av=current_GF_av/av_sign_time_displaced.re;
+				current_GF_sign_av=current_GF_av/av_sign_time_displaced;
 				current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
 				current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
 			}
@@ -1733,7 +1810,7 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 	fprintf(file_out, "FormFactor\n");
 
 
-	if(_QMC_obs_histograms && flag_sign_choice==0)
+	if(_QMC_obs_histograms && flag_sign_choice== sign_processing::full)
 	    this->histogram_output(formfactors[corr_index],index_formfactor(global_k_values_storage.N_k-1)+1,filename,true);
 
 	for(int k1=0; k1<LAT_QMC_current->Plat_general->N1; k1++)
@@ -1747,9 +1824,9 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 			COMPUTE_AVERAGE_ERROR_SIGN(formfactors[corr_index][index_formfactor(true_index)],sign_equal_time, current_GF_av,  current_GF_err, flag_sign_choice);
 
 			complex current_GF_sign_av, current_GF_sign_err;
-			if(flag_sign_choice==0)
+			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
-				current_GF_sign_av=current_GF_av/av_sign_eq_time.re;
+				current_GF_sign_av=current_GF_av/av_sign_eq_time;
 				current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_eq_time.re  ,2.0) + pow( current_GF_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
 				current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_eq_time.re  ,2.0) + pow( current_GF_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
 			}
@@ -1785,7 +1862,7 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 
 	fprintf(file_out, "Paticle numbers:\n#sublattice\t spin\t particle_number_re\t particle_number_re_err \t particle_number_im \t particle_number_im_err\n");
 
-	if(_QMC_obs_histograms && flag_sign_choice==0)
+	if(_QMC_obs_histograms && flag_sign_choice== sign_processing::full)
 	    this->histogram_output(particle_numbers, 2*LAT_QMC_current->Plat_general->number_repeated_orbitals,filename,true);
 
 
@@ -1798,9 +1875,9 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 			COMPUTE_AVERAGE_ERROR_SIGN(particle_numbers[part_index],sign_equal_time, current_particle_number_av,  current_particle_number_err, flag_sign_choice);
 
 			complex current_particle_number_sign_av, current_particle_number_sign_err;
-			if(flag_sign_choice==0)
+			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
-				current_particle_number_sign_av=current_particle_number_av/av_sign_eq_time.re;
+				current_particle_number_sign_av=current_particle_number_av/av_sign_eq_time;
 				current_particle_number_sign_err.re=sqrt( pow( current_particle_number_err.re/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
 				current_particle_number_sign_err.im=sqrt( pow( current_particle_number_err.im/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
 			}
@@ -1820,9 +1897,9 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 			COMPUTE_AVERAGE_ERROR_SIGN(particle_numbers[part_index],sign_equal_time, current_particle_number_av,  current_particle_number_err, flag_sign_choice);
 
 			complex current_particle_number_sign_av, current_particle_number_sign_err;
-			if(flag_sign_choice==0)
+			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
-				current_particle_number_sign_av=current_particle_number_av/av_sign_eq_time.re;
+				current_particle_number_sign_av=current_particle_number_av/av_sign_eq_time;
 				current_particle_number_sign_err.re=sqrt( pow( current_particle_number_err.re/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
 				current_particle_number_sign_err.im=sqrt( pow( current_particle_number_err.im/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
 			}
@@ -1851,7 +1928,7 @@ if(N_ED_equal_time_observables>0)
 
 	fprintf(file_out, "ED defined equal time observables\n#index\t obs_re\tobs_re_err \t obs_im \t obs_im_err\t caption \n");
 
-	if(_QMC_obs_histograms && flag_sign_choice==0)
+	if(_QMC_obs_histograms && flag_sign_choice== sign_processing::full)
 	    this->histogram_output(ED_equal_time_observables, N_ED_equal_time_observables,filename,true);
 
 	for(int obs_index=0; obs_index<N_ED_equal_time_observables; obs_index++)
@@ -1861,9 +1938,9 @@ if(N_ED_equal_time_observables>0)
 			COMPUTE_AVERAGE_ERROR_SIGN(ED_equal_time_observables[obs_index],sign_equal_time, current_obs_av,  current_obs_err, flag_sign_choice);
 
 			complex current_obs_sign_av, current_obs_sign_err;
-			if(flag_sign_choice==0)
+			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
-				current_obs_sign_av=current_obs_av/av_sign_eq_time.re;
+				current_obs_sign_av=current_obs_av/av_sign_eq_time;
 				current_obs_sign_err.re=sqrt( pow( current_obs_err.re/av_sign_eq_time.re  ,2.0) + pow( current_obs_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
 				current_obs_sign_err.im=sqrt( pow( current_obs_err.im/av_sign_eq_time.re  ,2.0) + pow( current_obs_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
 			}

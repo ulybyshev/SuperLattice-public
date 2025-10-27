@@ -50,7 +50,11 @@ extern bool force_sum_rule;
 extern double constant_sum_rule;
 //kicks in if 1) we are dealing with the single-electron spectral function; zero point is not neglected; error in it is smaller than exact_threshold
 
+extern double relative_error_tolerance;//points with relative error smaller than this value are ignored
 
+extern bool flag_only_positive_conductivity;//enforces conductivity to be positive (is not applicatble to single particle spectral functions)
+
+extern std::vector<double> euclidena_time_array;//array of the size Nt_intervals_half, sotring all remaning values of Euclidean time coordinates
 double euclidean_time(int count_euclidean_time);
 #endif
 

@@ -91,6 +91,7 @@ Quantum·Monte·Carlo·(QMC)·Options:
    -QMC_p_rescale       -global rescaling of potential (double precision number should be provided)
    -QMC_openmp          - provides maximum number of OpenMp threads in QMC part of the code
    -QMC_corr_skip_blocks - skips provided  amount of stabilization blocks in the computation of time-displaced correlators (e.g. 1 skipped block measn that measurement is made in each 2nd block)
+    -QMC_no_sign        - if this option is provided, both sign-full and sign-less data procesings are provided in QMC run
    
    
    
@@ -981,6 +982,11 @@ if(option_exists(argv, argv+argc,"-QMC"))
     }
     }
 
+   if(option_exists(argv, argv+argc, "-QMC_no_sign"))
+    {
+            _QMC_no_sign=true;
+    }
+
 //QMC
 ////////////////////////////////
 ////////////////////////////////
@@ -1164,6 +1170,9 @@ void print_parameters(FILE* file_out)
 
     if(_QMC_calculation)
         fprintf(file_out, "QMC calculation with %d OpenMP threads\n",  _QMC_openmp_threads);
+
+    if(_QMC_no_sign)
+        fprintf(file_out, "additional QMC data processing without sign\n");
 
     fflush(file_out);
 
