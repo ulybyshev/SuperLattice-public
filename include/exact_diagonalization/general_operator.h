@@ -126,6 +126,15 @@ general_operator COMM(double A, general_operator B);
 //sorting both creation and annihilation operators in inversely normally ordered operator in acsending oreder (spin up first)
 //also sets operator product to zero if there are repeating terms and returns false in this case
 bool sort_ascending(operator_product* input_product);
+
+//this function already assumes that the opertor is in inverse normal order
+//returns 1 if both creation and annihilation operators are sorted in ascending order, and there are no repetitions leading to zero operator product
+//return 0 if repetitions are discovered 
+//return -1 if no repetitions are dectedm but order is not ascending
+int check_ascending(operator_product* input_product);
+//same for the whole general_operator
+int check_ascending(general_operator* input_operator);
+
 bool are_sorted_equivalent(operator_product* input_productA, operator_product* input_productB);
 general_operator remove_repeated_products(general_operator* input_operator);
 

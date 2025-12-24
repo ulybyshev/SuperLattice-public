@@ -49,7 +49,7 @@ extern   double omega_max_display;
 extern   double factor_multiplication_current; 
 
 extern int N_SP_delta_functions_omega;//number of delta functions in the model (only taken into ccount if the model is made of delta functions, and for single-particle spectral functions)
-extern double omega_int_limit_SP;//numerical limit for the spectral function
+extern double omega_int_limit_SP;//numerical limit of frequencies used for initialization of the spectral functions based on delta-functions; also used as a limit for the kernel table
 extern bool force_sum_rule - enforce sum rule so that integral over specgtral function is equal to PI*correaltor at zero time (works only for single electron case)
 
 Example of parameter file with formatting (comment line - parameter-....):
@@ -92,7 +92,7 @@ omega_int_limit_SP
 10.0
 force_sum_rule //only works if flag_syymetrization=true and flag_ignore_zero=false
 1
-error_tolerance //all points with relative error smaller than this number are neglected
+error_tolerance //all points with relative error smaller than this number are neglected (this quantity does not have any effect if it's negative)
 0.3
 flag_only_positive_conductivity (enforces conductivity to be positive (not applicatble to the single-particle spectral functions)
 1
@@ -306,6 +306,19 @@ double deviation_action(double* current_correlator, double* error_correlator,spe
     return delta_current;	
 }
 
+//for faster evalueation
+double deviation_action(double* current_correlator, double* error_correlator,double* current_correlator_reconstructed)
+{
+	double delta_current=0.0;
+	for(int count_j=0; count_j<Nt_intervals_half; count_j++)
+    {
+			if(force_sum_rule && !flag_ignore_zero && count_j==0)
+				continue;
+       		delta_current+=(current_correlator_reconstructed[count_j]-current_correlator[count_j])*(current_correlator_reconstructed[count_j]-current_correlator[count_j])/(error_correlator[count_j]*error_correlator[count_j]);
+    }
+    return delta_current;	
+}
+
 
 template<class spectral_func_model>
 void spectral_func_model_from_correlator(double* current_correlator,double* error_correlator, FILE* current_log_file, char* log_dir)
@@ -317,7 +330,7 @@ void spectral_func_model_from_correlator(double* current_correlator,double* erro
 	double ** acceptance_count_exchange=new double*[N_streams_cond];
 
 
-	//for running averagtes of reconstructed Euclidean correlator;
+	//for running averages of reconstructed Euclidean correlator;
 	double** current_correlator_reconstructed =new double*[N_cond_temperature];
 	for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
 	{
@@ -325,6 +338,18 @@ void spectral_func_model_from_correlator(double* current_correlator,double* erro
 		for(int count_j=0; count_j<Nt_intervals_half; count_j++)
     	{
 			current_correlator_reconstructed[count_temperature][count_j]=0.0;
+		}
+	}
+
+
+	//for final averages of reconstructed Euclidean correlator;
+	double** current_correlator_reconstructed_full =new double*[N_cond_temperature];
+	for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
+	{
+		current_correlator_reconstructed_full[count_temperature]=new double[Nt_intervals_half];
+		for(int count_j=0; count_j<Nt_intervals_half; count_j++)
+    	{
+			current_correlator_reconstructed_full[count_temperature][count_j]=0.0;
 		}
 	}
 
@@ -447,28 +472,48 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 
 		for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)//normal updates
 		{
-
+			spectral_func_model cond_proposed=cond_current[count_stream][count_temperature];
+			double* current_correlator_proposed=new double[Nt_intervals_half];
+			double* current_correlator_archive=new double[Nt_intervals_half];
+			cond_proposed.corr_from_spectral_func_model(current_correlator_proposed);
  			//proposal distribution
  			for(int count_v=0; count_v<cond_current[count_stream][count_temperature].number_varying_parameters; count_v++)
  			{
- 				spectral_func_model cond_proposed=cond_current[count_stream][count_temperature];
-
 				cond_proposed.update_variable(count_v, thread_seed[current_thread], width[count_temperature][count_v]);
 				
 				if(cond_proposed.parameter_limits_local(count_v))
  			    {
- 					double action_proposed=deviation_action<spectral_func_model>(current_correlator, error_correlator, &(cond_proposed) );
+					for(int count_euclidean_time=0; count_euclidean_time<Nt_intervals_half; count_euclidean_time++)
+							current_correlator_archive[ count_euclidean_time]=current_correlator_proposed[ count_euclidean_time];
+
+					cond_proposed.update_current_correlator( current_correlator_proposed);
+					
+ 					double action_proposed=deviation_action(current_correlator, error_correlator,   current_correlator_proposed );
  					{
  						double lambda=((double)rand_r(&(thread_seed[current_thread]))+1.0)/((double)RAND_MAX+1.0);
  						if(exp(-(action_proposed-action_current[count_stream][count_temperature])/temperatures[count_temperature])>lambda)
  						{
- 							cond_current[count_stream][count_temperature]=cond_proposed;
  							action_current[count_stream][count_temperature]=action_proposed;
  							acceptance_count_normal[count_stream][count_temperature]+=1.0;
+							for(int count_euclidean_time=0; count_euclidean_time<Nt_intervals_half; count_euclidean_time++)
+								current_correlator_archive[ count_euclidean_time]=current_correlator_proposed[ count_euclidean_time];
  						}
+						else
+						{
+							cond_proposed.return_back_variable(count_v);		
+							for(int count_euclidean_time=0; count_euclidean_time<Nt_intervals_half; count_euclidean_time++)
+								current_correlator_proposed[ count_euclidean_time]=current_correlator_archive[ count_euclidean_time];
+						}
  					}	
  			    }
+				else
+				{
+					cond_proposed.return_back_variable(count_v);
+				}
  			}
+			cond_current[count_stream][count_temperature]=cond_proposed;
+			delete[] current_correlator_proposed;
+			delete[] current_correlator_archive;
 		}
 
 		if(tempering_interval>=0)
@@ -510,7 +555,8 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 	    }
 }
 
-	    fprintf(current_log_file, "\n\n\n------------N_update=%ld----------\n",count_update);fflush(current_log_file);
+	    if(count_update%10==0)
+		{fprintf(current_log_file, "\n\n\n------------N_update=%ld----------\n",count_update);fflush(current_log_file);}
 
 		if(force_sum_rule)
 		{
@@ -520,10 +566,7 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 
 	    double* action_averages_current=new double[N_cond_temperature];
 	    spectral_func_values* storage_cond_values_current=new spectral_func_values[N_cond_temperature];
-//	    for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
-//	    {
-//		storage_cond_values_current[count_temperature].format(N_streams_cond);
-//	    }
+
 
 omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 #pragma omp parallel
@@ -567,6 +610,10 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			for(int t_index=0; t_index<Nt_intervals_half; t_index++)
 			{
 				current_correlator_reconstructed[count_temperature][t_index]+=current_correlator_reconstructed_local[t_index];
+				if(count_update>=thermalization_length)
+				{
+					current_correlator_reconstructed_full[count_temperature][t_index]+=current_correlator_reconstructed_local[t_index];
+				}
 			}
 			 delete[] current_correlator_reconstructed_local;
 		}
@@ -662,6 +709,7 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 
 	    if(count_update>=thermalization_length)//adding to the set of final values for conductivity profile
 	    {
+
 omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 #pragma omp parallel
 {
@@ -782,7 +830,7 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			 fclose(file_out);
 		}
 
-		int peak_index=-10;
+		int peak_index=-10;//for the peak of the second derivative
 		//output of the second derivative of ln action to detect the transition to the "ordered" state
 		{
 			char filename[1000];
@@ -830,6 +878,82 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			 delete[] second_derivative_history;
 		}
 
+
+
+
+		int sigma1_threshold=-10;//threshold for temperture when all points for reconstructed correlator are  within 1 sigma errorbar
+		int sigma3_threshold=-10;//threshold for temperture when all points for reconstructed correlator are  within 3 sigma errorbar
+		int sigma5_threshold=-10;//threshold for temperture when all points for reconstructed correlator are  within 5 sigma errorbar
+		{
+
+			//output of average euclidean correlators for each temperature
+			{
+				char filename_correlators_current[1000];
+				sprintf(filename_correlators_current, "%s/correlators_final_averages.txt",log_dir);
+				FILE* file_out_correlators_current=fopen(filename_correlators_current, "w");
+				fprintf(file_out_correlators_current, "#Euclidean time index\tEuclidean time real\tcorrelator_initial\tcorrelator_initial_error\tcorrelaotrsT1...\n");
+				for(int t_index=0; t_index<Nt_intervals_half; t_index++)
+				{
+					fprintf(file_out_correlators_current, "%d\t%.15le\t%.15le\t%.15le\t", t_index,  euclidean_time(t_index),  current_correlator[t_index], error_correlator[t_index]*error_min);
+					for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
+	    			{
+						current_correlator_reconstructed_full[count_temperature][t_index]*=1.0/(double)total_statistics/(double)N_streams_cond;
+						fprintf(file_out_correlators_current, "%.15le\t", current_correlator_reconstructed_full[count_temperature][t_index]);
+					}
+					fprintf(file_out_correlators_current, "\n");fflush(file_out_correlators_current);
+				}
+				fclose(file_out_correlators_current);
+			}
+
+			for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
+	    	{
+				int count_sigma1=0;
+				int count_sigma3=0;
+				int count_sigma5=0;
+				for(int t_index=0; t_index<Nt_intervals_half; t_index++)
+				{
+					if( fabs(current_correlator_reconstructed_full[count_temperature][t_index] - current_correlator[t_index])< error_correlator[t_index]*error_min)
+					{
+						count_sigma1++;count_sigma3++; count_sigma5++;
+					}
+					else if ( fabs(current_correlator_reconstructed_full[count_temperature][t_index] - current_correlator[t_index])< 3.0* error_correlator[t_index]*error_min)
+					{
+						count_sigma3++; count_sigma5++;
+					}
+					else if  ( fabs(current_correlator_reconstructed_full[count_temperature][t_index] - current_correlator[t_index])< 5.0* error_correlator[t_index]*error_min)
+					{
+						count_sigma5++;
+					}					
+				}
+				if(count_sigma1==Nt_intervals_half && sigma1_threshold<0)
+				{
+					sigma1_threshold=count_temperature;
+				}
+				if(count_sigma3==Nt_intervals_half && sigma3_threshold<0)
+				{
+					sigma3_threshold=count_temperature;
+				}
+				if(count_sigma5==Nt_intervals_half && sigma5_threshold<0)
+				{
+					sigma5_threshold=count_temperature;
+				}
+			}
+				if(sigma1_threshold>=0)
+				{
+					fprintf(current_log_file, "Temperature index for sigma 1 threshold=%d\n", sigma1_threshold);fflush(current_log_file);
+				}
+				if(sigma3_threshold>=0)
+				{
+					fprintf(current_log_file, "Temperature index for sigma 3 threshold=%d\n", sigma3_threshold);fflush(current_log_file);
+				}
+				if(sigma5_threshold>=0)
+				{
+					fprintf(current_log_file, "Temperature index for sigma 5 threshold=%d\n", sigma5_threshold);fflush(current_log_file);
+				}
+		}
+
+
+
 		//output of thermally averaged spectral functions
 		for(int starting_temperature=0; starting_temperature<N_cond_temperature-2; starting_temperature++)
 		{
@@ -840,12 +964,41 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			 fclose(file_out);
 		}
 		//output of the final averaged spectral fucntion only if the peak in the second derivative is found
-		if(peak_index>0)
+		if(peak_index>0 && peak_index<N_cond_temperature-2)
 		{
 			char filename[1000];
-			sprintf(filename, "%s/averaged_analytical_cont_spectral_func_final.txt",log_dir);
+			sprintf(filename, "%s/averaged_analytical_cont_spectral_func_peak_2nd_der.txt",log_dir);
 			FILE* file_out=fopen(filename, "w");
+			   fprintf(file_out, "#temperature_index=%d", peak_index);
 			   print_spectral_func_average(file_out,storage_cond_values,full_action_averages, temperatures, peak_index, N_cond_temperature );
+			fclose(file_out);
+		}
+		//output of the final averaged spectral fucntion only if the peak in the second derivative is found
+		if(sigma1_threshold>0 && sigma1_threshold<N_cond_temperature-2)
+		{
+			char filename[1000];
+			sprintf(filename, "%s/averaged_analytical_cont_spectral_func_sigma1_threshold.txt",log_dir);
+			FILE* file_out=fopen(filename, "w");
+			   fprintf(file_out, "#temperature_index=%d", sigma1_threshold);
+			   print_spectral_func_average(file_out,storage_cond_values,full_action_averages, temperatures, sigma1_threshold, N_cond_temperature );
+			fclose(file_out);
+		}
+		if( sigma3_threshold>0 &&  sigma3_threshold<N_cond_temperature-2)
+		{
+			char filename[1000];
+			sprintf(filename, "%s/averaged_analytical_cont_spectral_func_sigma3_threshold.txt",log_dir);
+			FILE* file_out=fopen(filename, "w");
+			   fprintf(file_out, "#temperature_index=%d",sigma3_threshold);
+			   print_spectral_func_average(file_out,storage_cond_values,full_action_averages, temperatures, sigma3_threshold, N_cond_temperature );
+			fclose(file_out);
+		}
+		if(sigma5_threshold>0 && sigma5_threshold<N_cond_temperature-2)
+		{
+			char filename[1000];
+			sprintf(filename, "%s/averaged_analytical_cont_spectral_func_sigma5_threshold.txt",log_dir);
+			FILE* file_out=fopen(filename, "w");
+			   fprintf(file_out, "#temperature_index=%d", sigma5_threshold);
+			   print_spectral_func_average(file_out,storage_cond_values,full_action_averages, temperatures, sigma5_threshold, N_cond_temperature );
 			fclose(file_out);
 		}
 
@@ -898,6 +1051,12 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 		delete[] current_correlator_reconstructed[count_temperature];
 	}
 	delete[] current_correlator_reconstructed;
+
+	for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
+	{
+		delete[] current_correlator_reconstructed_full[count_temperature];
+	}
+	delete[] current_correlator_reconstructed_full;
 }	
 
 
@@ -911,7 +1070,7 @@ int main(int argc, char ** argv)
 	if(! (argc==4  || argc==5))
 	{
 		printf("Wrong number of parameters, argc=%d\n", argc);
-		return 0;
+		return 1;
 	}
 	int Nt_intervals_initial;
 	
@@ -1095,9 +1254,17 @@ int main(int argc, char ** argv)
 			double buffer;
 			double base_value, base_error;
 			int res_scanf=fscanf(file_in, "%le%le%le", &buffer, &(correlator_initial[count_t]), &(error_initial[count_t]));
+			if(res_scanf<3)
+			{
+				fprintf(log_file, "Number of lines in the input correlator file is less than expected\n");fflush(log_file); return 1;
+			}
 			if(argc==5)
 			{
 			    res_scanf=fscanf(file_in_base, "%le%le%le", &buffer, &base_value, &base_error);
+				if(res_scanf<3)
+				{
+					fprintf(log_file, "Nnumber of lines in the input file for subtracted correlator is less than expected\n");fflush(log_file); return 1;
+				}
 			    correlator_initial[count_t]=correlator_initial[count_t]-base_value;
 			    error_initial[count_t]=sqrt(error_initial[count_t]*error_initial[count_t]+base_error*base_error);
 			}
@@ -1123,7 +1290,7 @@ int main(int argc, char ** argv)
 
 					double current_corr=correlator_initial[count_t_real];
 					double current_err=error_initial[count_t_real];
-					if(fabs( current_err/current_corr)<relative_error_tolerance)
+					if(fabs( current_err/current_corr)<relative_error_tolerance || relative_error_tolerance<0.0)
 					{
 						correlator_symmetrical_array.push_back( current_corr);
 						error_symmetrical_array.push_back( current_err);
@@ -1136,7 +1303,7 @@ int main(int argc, char ** argv)
 
 						double current_corr=0.5*(correlator_initial[count_t_real]+correlator_initial[Nt_intervals_initial-count_t_real]);
 						double current_err=0.5*sqrt(pow(error_initial[count_t_real],2.0)+pow(error_initial[Nt_intervals_initial-count_t_real], 2.0));
-						if(fabs( current_err/current_corr)<relative_error_tolerance)
+						if(fabs( current_err/current_corr)<relative_error_tolerance || relative_error_tolerance<0.0)
 						{
 							correlator_symmetrical_array.push_back( current_corr);
 							error_symmetrical_array.push_back( current_err);
@@ -1165,7 +1332,7 @@ int main(int argc, char ** argv)
 				{
 					double current_corr=correlator_initial[count_t_real];
 					double current_err=error_initial[count_t_real];
-					if(fabs( current_err/current_corr)<relative_error_tolerance)
+					if(fabs( current_err/current_corr)<relative_error_tolerance || relative_error_tolerance<0.0)
 					{
 						correlator_symmetrical_array.push_back( current_corr);
 						error_symmetrical_array.push_back( current_err);
@@ -1188,7 +1355,7 @@ int main(int argc, char ** argv)
 	fprintf(log_file, "Nt_intervals_real (taking into account error tolerance)=%d\n",Nt_intervals_half );
 
 	if(Nt_intervals_half<=0)
-		return 0;
+		return 1;
 
 	double *error_symmetrical=new double[Nt_intervals_half];
 	double *correlator_symmetrical=new double[Nt_intervals_half];
@@ -1221,7 +1388,7 @@ int main(int argc, char ** argv)
 	{
 		fprintf(log_file, "discrepancy between sum rule and symmetrization of correlator or ignoring the zeroth value of correlator\n");
 		fflush(log_file);
-		return 0;
+		return 1;
 	}
 	if(model_index==10 && !flag_ignore_zero && force_sum_rule)
 	{
@@ -1236,6 +1403,13 @@ int main(int argc, char ** argv)
 		fprintf(log_file, "%d\t%.15le\t%.15le\t%.15le\n",count_t, euclidean_time(count_t), correlator_symmetrical[count_t], error_symmetrical[count_t]);fflush(log_file);
 	}
 	fflush(log_file);
+	
+	// OPTIMIZATION: Initialize kernel lookup table 
+	if(model_index == 10)
+		global_GK_kernel.format(kernel_SP_spectral, log_file);
+	else
+		global_GK_kernel.format(kernel_conductivity, log_file);
+	
 	if(model_index==0)
 	    spectral_func_model_from_correlator<conductivity_model_delta_functions>(correlator_symmetrical,error_symmetrical ,log_file, logs_directory);
 	else if(model_index==1)
@@ -1250,10 +1424,12 @@ int main(int argc, char ** argv)
 
 	fprintf(log_file, "End configuration for conductivity:\n");fflush(log_file);
 	fflush(log_file);
+	
+	
 	delete[]correlator_symmetrical;
 	delete[]error_symmetrical;
 	fclose(log_file);
-	return 1;
+	return 0;
 }
 
 

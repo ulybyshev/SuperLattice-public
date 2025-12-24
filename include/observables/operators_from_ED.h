@@ -10,19 +10,30 @@
 //object to keep information about a single term in Wick theorem expansion for given time-displaced correlator or equal-time observable
 class Wick_term
 {
+private:
+    //unsigned long int* GF_index1;//first index - changes from row to row
+    //unsigned long int* GF_index2;//second index of GF - chenges from column to column
+    //bool* time_index1;//true if smaller one, false if larger one - time associated with row index
+    //bool* time_index2;//true if smaller one, false if larger one - time associated with column index
+
+    bool* time_indexes; //true if smaller one, false if larger one - first det_size times associated with row index, second bunch associated with column index
+    int* GF_indexes;//first det_size indexes - changes from row to row, second bunch. - changes from column to column
+    complex_template<float> constant_factor;//coefficient in front of determinant
 public: 
     int det_size;
-    unsigned long int* GF_index1;//first index - changes from row to row
-    unsigned long int* GF_index2;//second index of GF - chenges from column to column
-    bool* time_index1;//true if smaller one, false if larger one - time associated with row index
-    bool* time_index2;//true if smaller one, false if larger one - time associated with column index
-    complex constant_factor;//coefficient in front of determinant
+
     Wick_term(operator_product* operator_input_smaller_time=NULL,operator_product* operator_input_larger_time=NULL, bool* success_flag=NULL);//it is assumed that both operators are inversely normally ordered, otherwise flag_success is false and det_size is zero
     Wick_term(const  Wick_term& source);
     Wick_term& operator=(const  Wick_term& source);
     void create_zero_object( bool* success_flag=NULL);
     ~Wick_term();   
     void export_to_file(FILE* file_out); 
+    complex return_complex_factor();
+
+    bool time_index1(int row_number);
+    bool time_index2(int column_number);
+    int GF_index1(int row_number);
+    int GF_index2(int column_number);
 };
 
 //information about full wick decomposition for 
@@ -80,7 +91,16 @@ public:
                 GF_determinants[count_terms].export_to_file(file_out);
             }
         }
-    }  
+    }
+    int average_det3_size() //average det_size^3 number - needed for the OpenMP parallelization
+    {
+        long int sum=0;
+        for(unsigned long long int count_terms=0; count_terms<N_terms; count_terms++)
+        {
+            sum+=GF_determinants[count_terms].det_size*GF_determinants[count_terms].det_size*GF_determinants[count_terms].det_size;
+        }
+        return sum/N_terms;
+    }
 };
 
 

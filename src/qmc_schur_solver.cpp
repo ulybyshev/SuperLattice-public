@@ -478,7 +478,7 @@ void  schur_prepare_matrixes(fermionic_determinant_base* lat, int sector_index, 
 template <class matrix_type, class vector_type>
 void  schur_solution_using_matrixes(fermionic_determinant_base* lat,double* Phi_in_re, double* Phi_in_im,double* X_in_re,double* X_in_im, int number_rhs)
 {
-	omp_set_nested(0);//it is assumed that parallelization is taken care of outside of this function (by proper choice of number_rhs and solving in batches)
+	omp_set_max_active_levels(1);//it is assumed that parallelization is taken care of outside of this function (by proper choice of number_rhs and solving in batches)
 
 	int spatial_size=lat->Nxy2;
 	int* time_sizes, *delta_array;
@@ -689,7 +689,7 @@ void  schur_solution_using_matrixes(fermionic_determinant_base* lat,double* Phi_
 template <class matrix_type, class vector_type>
 void  schur_solution_using_matrixes_Mplus(fermionic_determinant_base* lat,double* Phi_in_re, double* Phi_in_im,double* X_in_re,double* X_in_im, int number_rhs)
 {
-	omp_set_nested(0);
+	omp_set_max_active_levels(1);
 	int spatial_size=lat->Nxy2;
 	int* time_sizes, *delta_array;
 	int count_schur, count_t, count_s, count_rhs;
@@ -904,7 +904,7 @@ void  schur_solution_using_matrixes_Mplus(fermionic_determinant_base* lat,double
 template <class matrix_type, class vector_type>
 void  schur_calc_propagators1_using_matrixes(fermionic_determinant_base* lat,  complex_square_dense_matrix* propagator, int* time_slices, int number_solutions)//time_slice=0,1,2,3...lat->Nt/2
 {
-	omp_set_nested(0);
+	omp_set_max_active_levels(1);
 	int spatial_size=lat->Nxy2;
 	int number_rhs=spatial_size;
 	int* time_sizes, *delta_array;
@@ -1027,7 +1027,7 @@ for(int count_solutions=0;count_solutions<number_solutions;count_solutions++)
     current_i[count_solutions]=(current_timeslice[count_solutions][current_iteration_base+1]+1)%current_K_base;
 /////////////////////////////////////
 /////////////////////////////////
-	omp_set_nested(0);
+	omp_set_max_active_levels(1);
 	for(int count_solutions=0; count_solutions<number_solutions; count_solutions++)
  	{
 
@@ -1305,7 +1305,7 @@ void schur_propagators1_iterative(fermionic_determinant_base* lat, complex_squar
 
 void schur_propagators1_all(fermionic_determinant_base* lat, complex_square_dense_matrix* propagators )//calculations of 1-shift propagators in all time slices (for exact computation of fermionic force)
 {
-	omp_set_nested(0);
+	omp_set_max_active_levels(1);
     int count_block=0;
     int maxrange=1;
     {
@@ -1328,7 +1328,7 @@ void schur_propagators1_all(fermionic_determinant_base* lat, complex_square_dens
 	}
 
     schur_propagators1_wrapper(lat,propagators, initial_times, number_of_blocks);
-	omp_set_nested(0);
+	omp_set_max_active_levels(1);
 
 	int number_parallel_threads_local=preferrable_number_threads_linalg(number_of_blocks,maxrange*spatial_size*spatial_size*spatial_size);
 	parallel_for(number_of_blocks, number_parallel_threads_local, [&](int  count_block) 
@@ -1348,7 +1348,7 @@ void schur_propagators0_all(fermionic_determinant_base* lat, complex_square_dens
 	//conversion into shift - 0 propagators
 	int    spatial_size=lat->Nxy2;
 
-	omp_set_nested(0);
+	omp_set_max_active_levels(1);
 	int number_parallel_threads_local=preferrable_number_threads_linalg(lat->Nt/2,spatial_size*spatial_size*spatial_size);
 	parallel_for(lat->Nt/2, number_parallel_threads_local, [&](int  count_solutions) 
 	{

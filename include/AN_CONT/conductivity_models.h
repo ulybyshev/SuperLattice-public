@@ -7,12 +7,18 @@
 
 
 //model of conductivity as a set of delta functions
-const int N_delta_functions_omega=100;
+
 class conductivity_model_delta_functions
 {
 public:
-	int number_parameters=2*N_delta_functions_omega;//maximal possible number of parameters
-	int number_varying_parameters=2*N_delta_functions_omega; //even indexes - positions of delta functions, odd - coefficients in fron of them
+	kernel_table* GK_kernel_ptr;
+	int number_parameters=2*N_SP_delta_functions_omega;//maximal possible number of parameters
+	int number_varying_parameters=2*N_SP_delta_functions_omega; //even indexes - positions of delta functions, odd - coefficients in fron of them
+
+	//for the updates (to return to old values)
+	int index_updated_parameter;
+	double stored_parameter_value;
+	/////////
 
 	int* indexes_varying_parameters;
 	double* min_values;
@@ -34,6 +40,10 @@ public:
 	void update_variable(int index_for_update, unsigned int thread_rnd_seed, double width_proposal);//updates one variable, index=0...number_varying_parameters-1; 
     //thread_rnd_seen is for random number generator, width_proposal - with width of proposal distribution 
 	double control_sum_rule();//controls sum rule - dummy function here
+	void update_current_correlator(double* current_correlator);
+
+	//restores old varuable from old_parameter_value and index_updated_parameter (if  index_for_update==-1)
+	void return_back_variable(int index_for_update=-1);
 
 	bool parameter_limits_local(int count_var_par);//returns false if the corresponding varying  parameter is outside its bounds
 	bool parameter_limits();//returns false if any variable  parameter is outside its bounds
@@ -50,6 +60,11 @@ class conductivity_model_flat_intervals
 public:
 	int number_parameters=N_intervals;//maximal possible number of parameters
 	int number_varying_parameters=N_intervals; //even indexes - positions of delta functions, odd - coefficients in fron of them
+
+	//for the updates (to return to old values)
+	int index_updated_parameter;
+	double stored_parameter_value;
+	/////////
 
 	int* indexes_varying_parameters;
 	double* min_values;
@@ -71,6 +86,10 @@ public:
 	void update_variable(int index_for_update, unsigned int thread_rnd_seed, double width_proposal);//updates one variable, index=0...number_varying_parameters-1; 
     //thread_rnd_seen is for random number generator, width_proposal - with width of proposal distribution 
 	double control_sum_rule();//controls sum rule - dummy function here
+	void update_current_correlator(double* current_correlator);
+
+	//restores old varuable from old_parameter_value and index_updated_parameter (if  index_for_update==-1)
+	void return_back_variable(int index_for_update=-1);
 
 	bool parameter_limits_local(int count_var_par);//returns false if the corresponding varying  parameter is outside its bounds
 	bool parameter_limits();//returns false if any variable  parameter is outside its bounds
@@ -90,6 +109,11 @@ class conductivity_model_linear_intervals
 public:
 	int number_parameters=N_intervals;//maximal possible number of parameters
 	int number_varying_parameters=N_intervals; //even indexes - positions of delta functions, odd - coefficients in fron of them
+
+	//for the updates (to return to old values)
+	int index_updated_parameter;
+	double stored_parameter_value;
+	/////////
 
 	int* indexes_varying_parameters;
 	double* min_values;
@@ -111,6 +135,10 @@ public:
 	void update_variable(int index_for_update, unsigned int thread_rnd_seed, double width_proposal);//updates one variable, index=0...number_varying_parameters-1; 
     //thread_rnd_seen is for random number generator, width_proposal - with width of proposal distribution 
 	double control_sum_rule();//controls sum rule - dummy function here
+	void update_current_correlator(double* current_correlator);
+	
+	//restores old varuable from old_parameter_value and index_updated_parameter (if  index_for_update==-1)
+	void return_back_variable(int index_for_update=-1);
 
 	bool parameter_limits_local(int count_var_par);//returns false if the corresponding varying  parameter is outside its bounds
 	bool parameter_limits();//returns false if any variable  parameter is outside its bounds
@@ -135,6 +163,11 @@ public:
 	int number_parameters=N_intervals_extended;//maximal possible number of parameters
 	int number_varying_parameters=N_intervals_extended; //even indexes - positions of delta functions, odd - coefficients in fron of them
 
+	//for the updates (to return to old values)
+	int index_updated_parameter;
+	double stored_parameter_value;
+	/////////
+
 	int* indexes_varying_parameters;
 	double* min_values;
 	double* max_values;
@@ -155,6 +188,10 @@ public:
 	void update_variable(int index_for_update, unsigned int thread_rnd_seed, double width_proposal);//updates one variable, index=0...number_varying_parameters-1; 
     //thread_rnd_seen is for random number generator, width_proposal - with width of proposal distribution 
 	double control_sum_rule();//controls sum rule - dummy function here
+	void update_current_correlator(double* current_correlator);
+
+	//restores old varuable from old_parameter_value and index_updated_parameter (if  index_for_update==-1)
+	void return_back_variable(int index_for_update=-1);
 
 	bool parameter_limits_local(int count_var_par);//returns false if the corresponding varying  parameter is outside its bounds
 	bool parameter_limits();//returns false if any variable  parameter is outside its bounds

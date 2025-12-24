@@ -4,7 +4,8 @@
 complex_square_dense_matrix::complex_square_dense_matrix(int size_in, int empty_par)
 {
 		size=size_in;
-		element = static_cast<double*>(std::aligned_alloc(64, 2*size*size*sizeof(double)));
+		size_t size_bytes=((2*size*size*sizeof(double))/_ALIGNMENT_BLOCK+1)*_ALIGNMENT_BLOCK;
+		element = static_cast<double*>(std::aligned_alloc(_ALIGNMENT_BLOCK, size_bytes));
 }
 
 complex_square_dense_matrix::complex_square_dense_matrix(const complex_square_dense_matrix &A)

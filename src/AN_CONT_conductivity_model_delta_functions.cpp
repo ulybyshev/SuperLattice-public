@@ -1,8 +1,6 @@
 #include "AN_CONT/conductivity_models.h"
 
 
-//to change for a new model
-double omega_int_limit=12.0;
 
 	conductivity_model_delta_functions::conductivity_model_delta_functions()
 	{
@@ -12,13 +10,14 @@ double omega_int_limit=12.0;
 		min_values=new double[number_varying_parameters];
 		max_values=new double[number_varying_parameters];
 
+		GK_kernel_ptr=&global_GK_kernel;
 
 		for(int count_parameter=0; count_parameter<number_parameters; count_parameter++)
 		{
 		    indexes_varying_parameters[count_parameter]=count_parameter;
 		    //even indexes - positions of delta functions, odd - coefficients in fron of them
 		    if(count_parameter%2==0)
-			conductivity_initial_parameters[count_parameter]= omega_int_limit/((double)number_parameters)*(double)count_parameter;
+			conductivity_initial_parameters[count_parameter]= omega_int_limit_SP/((double)number_parameters+1)*((double)count_parameter+1.0);
 		    else
 			conductivity_initial_parameters[count_parameter]=0.01;
 		}
@@ -40,6 +39,8 @@ double omega_int_limit=12.0;
 	{
 		number_parameters=A.number_parameters;
 		number_varying_parameters=A.number_varying_parameters;
+
+		GK_kernel_ptr=A.GK_kernel_ptr;
 
 		conductivity_parameters=new double[number_parameters];
 		conductivity_initial_parameters=new double[number_parameters];
@@ -71,6 +72,8 @@ double omega_int_limit=12.0;
 		number_parameters=A.number_parameters;
 		number_varying_parameters=A.number_varying_parameters;
 
+		GK_kernel_ptr=A.GK_kernel_ptr;
+
 		conductivity_parameters=new double[number_parameters];
 		conductivity_initial_parameters=new double[number_parameters];
 		indexes_varying_parameters=new int[number_varying_parameters];
@@ -98,7 +101,7 @@ double omega_int_limit=12.0;
 	{
 	    if(indexes_varying_parameters[count_var_par]%2==0)
 	    {
-		return omega_int_limit/5.0;
+		return omega_int_limit_SP/4.0;
 	    }
 	    else
 	    {
@@ -109,22 +112,45 @@ double omega_int_limit=12.0;
 
 
 //to change for a new model
+// OPTIMIZED VERSION: Uses kernel table lookup
 	void conductivity_model_delta_functions::corr_from_spectral_func_model(double* current_correlator)
 	{
 		for(int count_euclidean_time=0; count_euclidean_time<Nt_intervals_half; count_euclidean_time++)
 		{
-			double current_euclidean_time=euclidean_time(count_euclidean_time);
 			current_correlator[count_euclidean_time]=0.0;
 			for(int count_parameter=0; count_parameter<number_parameters/2; count_parameter++)
 			{
 				double current_omega=this->conductivity_parameters[2*count_parameter];
 				double current_C=this->conductivity_parameters[2*count_parameter+1];
 
-				if(fabs(current_omega)<1.0e-10)
-				    current_correlator[count_euclidean_time]+=current_C*(1.0/__PI)*(1.0/(beta/2.0));
-				else
-				    current_correlator[count_euclidean_time]+=current_C*(current_omega/__PI)*(cosh(current_omega*(current_euclidean_time-beta/2.0))/sinh(current_omega*beta/2.0));
+				// FAST: Table lookup instead of expensive cosh/sinh
+				current_correlator[count_euclidean_time] += current_C * 
+				   GK_kernel_ptr->kernel_lookup(count_euclidean_time, current_omega);
+			}
+		}
+	}
 
+	void conductivity_model_delta_functions::update_current_correlator(double* current_correlator)
+	{
+		for(int count_euclidean_time=0; count_euclidean_time<Nt_intervals_half; count_euclidean_time++)
+		{
+			if(index_updated_parameter%2==0)
+			{
+				double current_omega=this->conductivity_parameters[index_updated_parameter];
+				double old_omega=stored_parameter_value;
+
+				double current_C=this->conductivity_parameters[index_updated_parameter+1];
+
+				current_correlator[count_euclidean_time] += current_C * (GK_kernel_ptr->kernel_lookup(count_euclidean_time, current_omega) - GK_kernel_ptr->kernel_lookup(count_euclidean_time, old_omega));
+			}
+			else
+			{
+				double current_omega=this->conductivity_parameters[index_updated_parameter-1];
+
+				double current_C=this->conductivity_parameters[index_updated_parameter];
+				double old_C=stored_parameter_value;
+
+				current_correlator[count_euclidean_time] += (current_C-old_C) * (GK_kernel_ptr->kernel_lookup(count_euclidean_time, current_omega));
 			}
 		}
 	}
@@ -134,8 +160,26 @@ void conductivity_model_delta_functions::update_variable(int index_for_update, u
 {
     double lambda1=((double)rand_r(&(thread_rnd_seed))+1.0)/((double)RAND_MAX+1.0);
     double lambda2=((double)rand_r(&(thread_rnd_seed))+1.0)/((double)RAND_MAX+1.0);
-    this->conductivity_parameters[this->indexes_varying_parameters[index_for_update]]+=width_proposal*sqrt(-2.0*log(lambda1))*cos(2.0*__PI*lambda2);
+    
+	index_updated_parameter=this->indexes_varying_parameters[index_for_update];
+	stored_parameter_value=this->conductivity_parameters[index_updated_parameter];
+	this->conductivity_parameters[index_updated_parameter]+=width_proposal*sqrt(-2.0*log(lambda1))*cos(2.0*__PI*lambda2);
 }
+
+
+
+void conductivity_model_delta_functions::return_back_variable(int index_for_update)
+{
+	int parameter_index=0;
+	if(index_for_update<0)
+		parameter_index=index_updated_parameter;
+	else
+		parameter_index=this->indexes_varying_parameters[index_for_update];
+
+    this->conductivity_parameters[parameter_index]=stored_parameter_value;
+
+}
+
 
 double conductivity_model_delta_functions::control_sum_rule()
 {
@@ -153,7 +197,7 @@ double conductivity_model_delta_functions::control_sum_rule()
 		{
 			double current_omega=this->conductivity_parameters[2*count_parameter];
 			double current_C=this->conductivity_parameters[2*count_parameter+1];
-			if (current_omega<-1.0e-10 || current_omega>omega_int_limit)
+			if (current_omega<-1.0e-10)
 			    return false;
 			if (current_C<-1.0e-10 && flag_only_positive_conductivity)
 			    return false;
@@ -169,7 +213,7 @@ double conductivity_model_delta_functions::control_sum_rule()
 			if(count_parameter%2==0)
 			{
 			    double current_omega=this->conductivity_parameters[count_parameter];
-			    if (current_omega<-1.0e-10 || current_omega>omega_int_limit)
+			    if (current_omega<-1.0e-10)
 				return false;
 			}
 			else
@@ -187,7 +231,7 @@ double conductivity_model_delta_functions::control_sum_rule()
 	{
 		double omega=0.5*(omega_min+omega_max);
 
-		if(omega>omega_int_limit || omega<0.0)
+		if(omega<0.0)
 		    return 0;
 		
 		double result=0.0;

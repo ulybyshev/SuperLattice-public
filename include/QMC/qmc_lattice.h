@@ -3,7 +3,6 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
 #include <sys/time.h>
 #include <type_traits>
 #include "complex.h"
@@ -175,6 +174,7 @@ public:
 	qmc_lattice_base ()
 	{;}
     virtual	void print_configuration(FILE* file_out, complex phase_factor=1.0) = 0;
+	virtual	int import_configuration(FILE* file_in, complex* phase_factor_in) = 0; //returns 0 if error, 1 if success
 	virtual void prepare_permutations()= 0;
 	virtual void kill_permutations() = 0;
     virtual ~qmc_lattice_base() = default;
@@ -290,6 +290,7 @@ public:
 	void init_vacuum() override;//vacuum initalization of all fields
 	void init_chaos(double dispersion_cont1, double dispersion_cont2) override;//initialization if the lattice with random
 	void print_configuration(FILE* file_out, complex phase_factor=1.0) override;
+	int import_configuration(FILE* file_in, complex* phase_factor_in) override;
 
 	double get_field_discrete( bool flag_new, int time_slice, int spatial_index);
 	cont_field_type1 get_field_cont1( bool flag_new, int time_slice, int spatial_index);

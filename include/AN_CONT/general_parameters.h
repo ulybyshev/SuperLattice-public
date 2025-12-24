@@ -54,7 +54,33 @@ extern double relative_error_tolerance;//points with relative error smaller than
 
 extern bool flag_only_positive_conductivity;//enforces conductivity to be positive (is not applicatble to single particle spectral functions)
 
+extern double omega_int_limit_SP;//numerical limit for the spectral function
+extern int N_SP_delta_functions_omega;//number of delta functions in the model
+
 extern std::vector<double> euclidena_time_array;//array of the size Nt_intervals_half, sotring all remaning values of Euclidean time coordinates
 double euclidean_time(int count_euclidean_time);
+
+// OPTIMIZATION: Kernel lookup table
+double kernel_conductivity(double tau, double omega);
+double kernel_SP_spectral(double tau, double omega);//also depends on flag_symmetrization
+extern const int N_kernel_omega_points; 
+class kernel_table
+{
+private:
+    double** kernel_table_conductivity;  // [Nt_intervals_half][N_kernel_omega_points]
+    double (*kernel_func_ptr)(double, double);   //pointer to a kernel function, first arg - EUclidean time, second-real frequency
+public:
+    double kernel_omega_min;              // Minimum omega in table
+    double kernel_omega_max;              // Maximum omega in table  
+    double kernel_domega;                 // Omega spacing in table
+
+    double kernel_lookup(int tau_index, double omega); // Fast interpolated lookup
+    kernel_table();
+    void format(double (*kernel_func_in)(double, double), FILE* log_file);
+    ~kernel_table();
+};
+
+extern kernel_table global_GK_kernel;
+
 #endif
 

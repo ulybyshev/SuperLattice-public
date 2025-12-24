@@ -69,7 +69,7 @@ public:
 	//using array index_orbitals_array
 	int index_spin_orbital_initial(int hamiltonian_index);//return index of spin orbital in the fill 1D array of orbitals
 	//using blind search
-	int index_spin_orbital(int hamiltonian_index);//return index of spin orbital in the fill 1D array of orbitals
+	int index_spin_orbital(int hamiltonian_index) const;//return index of spin orbital in the fill 1D array of orbitals
 	//using array index_orbitals_ham_array
 
 
@@ -94,7 +94,7 @@ public:
 
 	void print_lattice_geometry(FILE* file_out=NULL);
 	void print_full_list(FILE* file_out=NULL);
-	void print_hoppings(FILE* file_out_spin_up, FILE* file_out_spin_down, FILE* file_out_spin_up_down,  FILE* file_out_spin_down_up );
+	void print_hoppings(FILE* file_out_spin0, FILE* file_out_spin1, FILE* file_out_spin0_1,  FILE* file_out_spin1_0 );
 	void print_hoppings_for_reuse(FILE* file_out_hoppings);
 	void print_potentials(FILE* file_out_potentials_all, FILE* file_out_potentials_special);
 	void print_potentials_kin(FILE* file_out_potentials_all, FILE* file_out_potentials_special);
@@ -121,7 +121,7 @@ public:
 
 
 	//looks for the closest sites to a given one, taking into account periodic boundary conditions
-	void find_closest_copy(double *fin_x, double* fin_y, double* fin_z, long int index_start, long int index_end);
+	void find_closest_copy(double *fin_x, double* fin_y, double* fin_z, long int index_start, long int index_end) const;
 
 
 };

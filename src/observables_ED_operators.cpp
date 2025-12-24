@@ -11,10 +11,8 @@ void Wick_term::create_zero_object( bool* success_flag)
         if(success_flag!=NULL)
             *success_flag=false;
         constant_factor=0.0;
-        GF_index1=new unsigned long int [det_size];
-        GF_index2=new unsigned long int [det_size];
-        time_index1=new bool [det_size];
-        time_index2=new bool [det_size];
+        GF_indexes=new int [2*det_size];
+        time_indexes=new bool [2*det_size];
 }
 
 Wick_term::Wick_term(operator_product* operator_input_smaller_time, operator_product* operator_input_larger_time,  bool* success_flag)
@@ -66,35 +64,33 @@ Wick_term::Wick_term(operator_product* operator_input_smaller_time, operator_pro
     else 
     {
         det_size=(number_creation_total);
-        GF_index1=new unsigned long int [det_size];
-        GF_index2=new unsigned long int [det_size];
-        time_index1=new bool [det_size];
-        time_index2=new bool [det_size];
+        GF_indexes=new int [2*det_size];
+        time_indexes=new bool [2*det_size];
         
-        constant_factor=operator_input_smaller_time->constant_factor* operator_input_larger_time->constant_factor;
+        constant_factor=complex_template<float>( (operator_input_smaller_time->constant_factor* operator_input_larger_time->constant_factor).re, (operator_input_smaller_time->constant_factor* operator_input_larger_time->constant_factor).im);
         int total_sign_count=number_creation_smaller*number_annihilation_larger;
         for(int det_i=0; det_i<det_size; det_i++)
         {
             total_sign_count+=det_size-det_i-1;
             if(det_i<number_annihilation_smaller)
             {
-                GF_index1[det_i]=full_orbital_index(&(operator_input_smaller_time->list_operators[det_i+1]));
-                time_index1[det_i]=0;
+                GF_indexes[det_i]=full_orbital_index(&(operator_input_smaller_time->list_operators[det_i+1]));
+                time_indexes[det_i]=0;
             }
             else
             {
-                GF_index1[det_i]=full_orbital_index(&(operator_input_larger_time->list_operators[det_i-number_annihilation_smaller+1]));
-                time_index1[det_i]=1;
+                GF_indexes[det_i]=full_orbital_index(&(operator_input_larger_time->list_operators[det_i-number_annihilation_smaller+1]));
+                time_indexes[det_i]=1;
             }
             if(det_i<number_creation_smaller)
             {
-                GF_index2[det_i]=full_orbital_index(&(operator_input_smaller_time->list_operators[det_i+1+number_annihilation_smaller]));
-                time_index2[det_i]=0;
+                GF_indexes[det_i+det_size]=full_orbital_index(&(operator_input_smaller_time->list_operators[det_i+1+number_annihilation_smaller]));
+                time_indexes[det_i+det_size]=0;
             }
             else
             {
-                GF_index2[det_i]=full_orbital_index(&(operator_input_larger_time->list_operators[det_i-number_creation_smaller+1+number_annihilation_larger]));
-                time_index2[det_i]=1;
+                GF_indexes[det_i+det_size]=full_orbital_index(&(operator_input_larger_time->list_operators[det_i-number_creation_smaller+1+number_annihilation_larger]));
+                time_indexes[det_i + det_size]=1;
             }
         }
         constant_factor=total_sign_count%2==0 ? constant_factor : -constant_factor;
@@ -112,26 +108,20 @@ Wick_term& Wick_term::operator=(const  Wick_term& source)
     constant_factor=source.constant_factor;
     det_size=source.det_size;
 
-    unsigned long int* GF_index1_new=new unsigned long int [det_size];
-    unsigned long int* GF_index2_new=new unsigned long int [det_size];
-    bool* time_index1_new=new bool [det_size];
-    bool* time_index2_new=new bool [det_size];
-    for(int det_i=0; det_i<det_size; det_i++)
-    {
-        GF_index1_new[det_i]=source.GF_index1[det_i];
-        GF_index2_new[det_i]=source.GF_index2[det_i];
-        time_index1_new[det_i]=source.time_index1[det_i];
-        time_index2_new[det_i]=source.time_index2[det_i];
-    }
-    delete[] GF_index1;
-    delete[] GF_index2;
-    delete[] time_index1;
-    delete[] time_index2;
+    int* GF_indexes_new=new int [2*det_size];
+    bool* time_indexes_new=new bool [2*det_size];
 
-    GF_index1=GF_index1_new;
-    GF_index2=GF_index2_new;
-    time_index1=time_index1_new;
-    time_index2=time_index2_new;
+    for(int det_i=0; det_i<2*det_size; det_i++)
+    {
+        GF_indexes_new[det_i]=source.GF_indexes[det_i];
+        time_indexes_new[det_i]=source.time_indexes[det_i];
+    }
+    delete[] GF_indexes;
+    delete[] time_indexes;
+
+    GF_indexes=GF_indexes_new;
+    time_indexes=time_indexes_new;
+
 }
 
 
@@ -141,27 +131,21 @@ Wick_term::Wick_term(const  Wick_term& source)
     constant_factor=source.constant_factor;
     det_size=source.det_size;
 
-    GF_index1=new unsigned long int [det_size];
-    GF_index2=new unsigned long int [det_size];
+    GF_indexes=new int [2*det_size];
+    time_indexes=new bool [2*det_size];
 
-    time_index1=new bool [det_size];
-    time_index2=new bool [det_size];
-    for(int det_i=0; det_i<det_size; det_i++)
+    for(int det_i=0; det_i<2*det_size; det_i++)
     {
-        GF_index1[det_i]=source.GF_index1[det_i];
-        GF_index2[det_i]=source.GF_index2[det_i];
-        time_index1[det_i]=source.time_index1[det_i];
-        time_index2[det_i]=source.time_index2[det_i];
+        GF_indexes[det_i]=source.GF_indexes[det_i];
+        time_indexes[det_i]=source.time_indexes[det_i];
     }
 
 }
 
 Wick_term::~Wick_term()
 {
-    delete[] GF_index1;
-    delete[] GF_index2;
-    delete[] time_index1;
-    delete[] time_index2;
+    delete[] GF_indexes;
+    delete[] time_indexes;
 }
 
 void Wick_term::export_to_file(FILE* file_out)
@@ -171,12 +155,38 @@ void Wick_term::export_to_file(FILE* file_out)
         fprintf(file_out, "C %.15le %.15le\nS %d\n", constant_factor.re, constant_factor.im, det_size);
         for(int det_i=0; det_i<det_size; det_i++)
         {
-            fprintf(file_out, "%d G %lu %lu T %d %d\n",det_i, GF_index1[det_i], GF_index2[det_i],  time_index1[det_i], time_index2[det_i]);
-            ED_operators_observables.Plat->array_of_spin_orbitals[GF_index1[det_i]].print_spin_orbital(file_out);
-            ED_operators_observables.Plat->array_of_spin_orbitals[GF_index2[det_i]].print_spin_orbital(file_out);
+            fprintf(file_out, "%d G %lu %lu T %d %d\n",det_i, GF_index1(det_i), GF_index2(det_i),  time_index1(det_i), time_index2(det_i));
+            ED_operators_observables.Plat->array_of_spin_orbitals[GF_index1(det_i)].print_spin_orbital(file_out);
+            ED_operators_observables.Plat->array_of_spin_orbitals[GF_index2(det_i)].print_spin_orbital(file_out);
         }
     }
 }
+
+
+complex Wick_term::return_complex_factor()
+{
+   return complex(constant_factor.re, constant_factor.im);
+}
+bool Wick_term::time_index1(int row_number)
+{
+    return time_indexes[row_number];
+}
+
+bool Wick_term::time_index2(int column_number)
+{
+    return time_indexes[det_size+column_number];
+}
+
+int Wick_term::GF_index1(int row_number)
+{
+    return GF_indexes[row_number];
+}
+
+int Wick_term::GF_index2(int column_number)
+{
+    return GF_indexes[det_size+column_number];
+}
+
 
 
 void initiate_ED_operators_observables(qmc_lattice_base* LAT_QMC, FILE* file_log, qmc_potentials_squares* pot_d, qmc_potentials_squares* pot_c1, qmc_potentials_matrix* pot_c2)
@@ -393,7 +403,7 @@ void wick_theorem_decomposition_time_displaced(FILE* file_log, spin_structure fl
          }
          else
          {
-            general_operator eq_time_product(0.0);
+            general_operator eq_time_product(-1.0);
              ED_operators_observables.ED_correlators_wick_zero_time[count_correlators].format(&eq_time_product);
          
             fprintf(file_log, "\nCorrelator %d Wick decomposition (zero time) IGNORED\n", count_correlators);fflush(file_log);

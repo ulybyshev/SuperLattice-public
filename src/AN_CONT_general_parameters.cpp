@@ -47,9 +47,13 @@ double relative_error_tolerance=0.3;
 
 bool flag_only_positive_conductivity=true;//enforces conductivity to be positive (is not applicatble to single particle spectral functions)
 
+double omega_int_limit_SP=12.0;
+int N_SP_delta_functions_omega=100;
+
 std::vector<double> euclidena_time_array;
 double euclidean_time(int count_euclidean_time)
 {
   return euclidena_time_array[count_euclidean_time];
  }
 
+kernel_table global_GK_kernel;

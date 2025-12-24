@@ -177,6 +177,14 @@ double qmc_simulation::Tlocal_bin(std::vector<Tlocal_update_type> current_update
 double qmc_simulation::STlocal_bin(std::vector<STlocal_update_type> current_update_list, std::vector<field_type> current_field_list)
 {
 	double acceptance_rate=0.0;
+	complex current_phase_from_file;//only used if configuraions are imported from file
+	if(file_for_import!=NULL)
+	{
+		if(!LAT_QMC_current->import_configuration(file_for_import, &current_phase_from_file))
+			return 0.0;
+	}
+
+
 	//computation of initial GF in the begining of the first stabilization block
 	complex_square_dense_matrix** propagators=new complex_square_dense_matrix*[LAT_QMC_current->get_number_fermionic_determinants()];
 	complex_square_dense_matrix* propagators_current=new complex_square_dense_matrix[LAT_QMC_current->get_number_fermionic_determinants()];
@@ -233,7 +241,14 @@ double qmc_simulation::STlocal_bin(std::vector<STlocal_update_type> current_upda
 		fprintf(log_file, "#time displacement measurements each %d-th block\n", block_corr_measuring_interval); fflush(log_file);
 	}
 
-	fprintf(log_file, "Sweeps list: \ncount_sweep\tacceptance\tmax_inconsistency\tcurrent_phase.re\tcurrent_phase.im\tnumber_of_blocks\tnumber_of_skipped_blocks\n");fflush(log_file);
+	if(file_for_import==NULL)
+	{
+		fprintf(log_file, "Sweeps list: \ncount_sweep\tacceptance\tmax_inconsistency\tcurrent_phase.re\tcurrent_phase.im\tnumber_of_blocks\tnumber_of_skipped_blocks\n");fflush(log_file);
+	}
+	else
+	{
+		fprintf(log_file, "Sweeps list: \ncount_sweep\tacceptance\tmax_inconsistency\tcurrent_phase.re\tcurrent_phase.im\tnumber_of_blocks\tnumber_of_skipped_blocks\t phase_from_file.re\tphase_from_file.im\n");fflush(log_file);
+	}
 	for(int count_sweep=0; count_sweep<N_current_sweeps; count_sweep++)
 	{
 		double  maximum_inconsistency=0.0, local_acceptance_rate=0.0;
@@ -241,7 +256,18 @@ double qmc_simulation::STlocal_bin(std::vector<STlocal_update_type> current_upda
 		complex local_phase;
 		local_acceptance_rate=STlocal_sweep(types_of_updates, propagators_current,  &maximum_inconsistency, &local_phase, &number_skipped_blocks);
 		acceptance_rate+=local_acceptance_rate;
-		fprintf(log_file, "%d\t%.15le\t%.15le\t%.15le\t%.15le\t%d\t%d\n", count_sweep, local_acceptance_rate, maximum_inconsistency, local_phase.re, local_phase.im, number_of_blocks, number_skipped_blocks);fflush(log_file);
+		fprintf(log_file, "%d\t%.15le\t%.15le\t%.15le\t%.15le\t%d\t%d\t", count_sweep, local_acceptance_rate, maximum_inconsistency, local_phase.re, local_phase.im, number_of_blocks, number_skipped_blocks);
+
+		if(file_for_import!=NULL)
+		{
+			fprintf(log_file,"%.15le\t%.15le\n", current_phase_from_file.re, current_phase_from_file.im);
+			if(!LAT_QMC_current->import_configuration(file_for_import, &current_phase_from_file))
+				break;
+		}
+		else
+			fprintf(log_file,"\n");
+
+		fflush(log_file);
 	}
 
 
@@ -325,13 +351,24 @@ double qmc_simulation::STlocal_sweep(STlocal_update_type* types_of_updates, comp
 		//stabilization
 		//full schur  solver
 		int sector_index=0, init_container=1;
- 		if(count_block!=0)
+		if(file_for_import!=NULL)
 		{
-		    sector_index=count_block-1; init_container=1;
+			if(count_block==0)
+				sector_index=-1;//configuration was updated in qmc_bin function in between of seeps, so all matrixes must be computed from scratch
+				//for TB runs we do not this update, because only one sweep is done, and initialiaztion for it is done in qmc_bin function initial schur decomposition
+			else
+				sector_index=count_block-1;
 		}
-		else // the matrixes are already initialized previously, even for the first run 
-		{    
-			sector_index=number_of_blocks-1; init_container=1;
+		else
+		{
+ 			if(count_block!=0)
+			{
+		    	sector_index=count_block-1;
+			}
+			else // the matrixes are already initialized previously, even for the first run 
+			{    
+				sector_index=number_of_blocks-1; 
+			}
 		}
 		for(int count_det=0; count_det<LAT_QMC_current->get_number_fermionic_determinants(); count_det++)
 		{;
@@ -352,8 +389,9 @@ double qmc_simulation::STlocal_sweep(STlocal_update_type* types_of_updates, comp
 		int start_time=initial_times[count_block];///we update field in the time slices start_time....end_time
 
 		///////////////////
-		//consistency check
+		//consistency check - skipped for the 0th block if configurations are imported
 		bool flag_skip_block=false;
+		if(!(file_for_import!=NULL && count_block==0))
 		{
 			for(int count_det=0; count_det<LAT_QMC_current->get_number_fermionic_determinants(); count_det++)
 	    	{
@@ -419,8 +457,8 @@ double qmc_simulation::STlocal_sweep(STlocal_update_type* types_of_updates, comp
 			}
 			LAT_OBS_current->update_time_displaced_observables(phase_factor, start_time, propagators_time_displaced, propagators_time_displaced_inv,  propagators);
 		}
-		if(_QMC_save_configurations)
-			LAT_QMC_current->print_configuration(conf_file, phase_factor);
+		if(_QMC_save_configurations && count_block==0 && compute_observables && !flag_skip_block) //saving of configurations is done inside sweepnroutine to avoid saving of exceptional configurations (flaG_skip_block should be taken into account)
+				LAT_QMC_current->print_configuration(conf_file, phase_factor);
 	///////////////////
 		for(int count_det=0; count_det<LAT_QMC_current->get_number_fermionic_determinants(); count_det++)
 		{;
@@ -570,6 +608,14 @@ double qmc_simulation::STlocal_sweep(STlocal_update_type* types_of_updates, comp
 		    		}
 
 	    		}
+				else
+				{//update was not made - either configuration was imported of we have defaulted to TB calculation
+					rejected_count+=1.0;
+		    		for(int count_det_for_selection=0; count_det_for_selection< (two_det_selection ? 2 :1) ;count_det_for_selection++ )
+	    			{//change of green functions and calculation of the ratio of determinants for determinant indexes_GF_for_change[count_det_for_selection]
+						*propagators_before_update[indexes_GF_for_change[count_det_for_selection]]=*propagators_for_update[indexes_GF_for_change[count_det_for_selection]];
+					}
+				}
 
 	    		if(flag_accepted)
 	    		{

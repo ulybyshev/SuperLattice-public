@@ -1,10 +1,13 @@
 #include "constants.h"
 #include "input_output.h"
+#include <vector>
 
 //summary of all options:
 /*
 
 TODO: Properly sort options in  input_output.cpp file
+Debug options:
+  -dry_run              - Enable "dry_run" mode: SuperLattice does all steps which it would do before starting a simulation. Use dry run mode, to check whether your launch-flags are properly recognized. Generates also 'general_log.txt'.
 General Options:
   -test_geometry        - output of files suitable for gnuplot scripts depicting the geometrical structure of the lattice and hoppings   
   -logs                 - path to directory to place logsfiles and output (MANDATORY)
@@ -69,17 +72,21 @@ Observables·in·Tight-Binding·(TB)·Model:
     -observables_k_values - values of lattice momentum are selected from the provided file
 
 Quantum·Monte·Carlo·(QMC)·Options:
--QMC                    - turns on QMC regime, Nbins should be provided, it uses the same Nt and beta as in the calculation of observables, 
-   -QMC_Nsweeps         - Nsweeps
-   -QMC_Nsweeps_therm   -changes number of sweeps spent on thermalization before the first bin starts
+    -QMC                    - turns on QMC regime, Nbins should be provided, it uses the same Nt and beta as in the calculation of observables, 
+    -QMC_import             -turns on QMC regime, but with import of configuratios instead of real updates, parameter: filename, contaning number of bins and list of file names contaning configurations for each bin
+                            -potentials should be provided even in QMC_import regime, since potentials define number of auxiliary fields and coefficients in front of them
+                            if both QMC and QMC_import are present, QMC_import takes precedence
+    -QMC_Nsweeps         - Nsweeps (can be reduced in QMC_import regime of there are no more configurations in files)
+   -QMC_Nsweeps_therm   -changes number of sweeps spent on thermalization before the first bin starts (ignored in QMC_import regime)
    -QMC_schur 			-fixes number of Schur iterations  (number of schur iterations provided)
                         at least one of QMC potentials should be defined:
    -QMC_potentialsD     -file of potentials for QMC, with operators coupled to discrete field
    -QMC_potentialsC1    -file of potentials for QMC, with operators coupled to continuous field with eigenvectors of potentials matrix
    -QMC_potentialsC2    -file of potentials for QMC, with operators coupled to continuous field without eigenvectors of potentials matrix
-   -QMC_save            -save configurations of auxiliary field for further processing
+   -QMC_save            -save configurations of auxiliary field for further processing (one file for each bin with bunch of configurations after each sweep)   
    -QMC_tolerance_GF    -maximum inconsystency in GF in QMC (if inconsystency is larger, blocks are skipped)
-   -QMC_corr1           -computation of single particle spectral functions 
+   -QMC_corr1           -computation of single particle spectral functions (only diagonal in spin and sublattice index)
+   -QMC_corr1_nondiag    -computation of single particle spectral functions (also including non-diagonal in spin and sublattice)
    -QMC_corrR           -computation of regular correlator of two 2-particle operators (translation symmetry is implied), operators are defined in the provided file
    -QMC_corrI           -computation of irregular correlator of two 2-particle operators (translation symmetry is NOT implied), operator sare defined in the provided file
    -QMC_eq_corr        -computation of formfactors of correlators listed in the provided file
@@ -92,6 +99,8 @@ Quantum·Monte·Carlo·(QMC)·Options:
    -QMC_openmp          - provides maximum number of OpenMp threads in QMC part of the code
    -QMC_corr_skip_blocks - skips provided  amount of stabilization blocks in the computation of time-displaced correlators (e.g. 1 skipped block measn that measurement is made in each 2nd block)
     -QMC_no_sign        - if this option is provided, both sign-full and sign-less data procesings are provided in QMC run
+    -QMC_complex        - allows for auxiliary fields to be complex (optimization of the sign problem)
+    -MAX_RUNTIME        - maximum runtime in seconds for QMC calculation; stops before starting a new bin if estimated to exceed this time (default: -1, no limit)
    
    
    
@@ -148,6 +157,7 @@ bool parse_cmd_line(const int& argc, char ** argv)
 	_compute_eigenvalues=true;
     }
 
+
     if(option_exists(argv, argv+argc, "-compute_eigenstates")) 
     {
 	_compute_eigenvalues=true;
@@ -158,7 +168,6 @@ bool parse_cmd_line(const int& argc, char ** argv)
     {
         _flag_wannier_optimization=true;
     }
-
     if(option_exists(argv, argv+argc, "-original_wf")) 
     {
         _flag_original_wf=true;
@@ -193,6 +202,7 @@ bool parse_cmd_line(const int& argc, char ** argv)
     {
     _dispersion_output=true;
     }
+
 
     if(option_exists(argv, argv+argc,"-logs"))
     {
@@ -301,6 +311,8 @@ bool parse_cmd_line(const int& argc, char ** argv)
 	}
     }
 
+
+
     if(option_exists(argv, argv+argc,"-a_min"))
     {
 	char *N_string = option_parameter(argv, argv+argc, "-a_min");
@@ -346,6 +358,8 @@ bool parse_cmd_line(const int& argc, char ** argv)
     }
     }
 
+
+
     if(option_exists(argv, argv+argc, "-alpha_max_opt")) 
     {
 	_flag_alpha_max_optimization=true;
@@ -367,6 +381,8 @@ bool parse_cmd_line(const int& argc, char ** argv)
 	}
     }
 
+
+
     if(option_exists(argv, argv+argc,"-init_step_opt"))
     {
 	char *N_string = option_parameter(argv, argv+argc, "-init_step_opt");
@@ -381,7 +397,6 @@ bool parse_cmd_line(const int& argc, char ** argv)
 	     _initial_step_optimization=atof(option_parameter( argv, argv+argc,"-init_step_opt"));
 	}
     }
-
 
 
     if(option_exists(argv, argv+argc,"-dispersion_resolution"))
@@ -419,6 +434,7 @@ bool parse_cmd_line(const int& argc, char ** argv)
     }
 
 
+
     bool flag_p_opt=false;
     if(option_exists(argv, argv+argc,"-potentials_opt"))
     {
@@ -453,6 +469,7 @@ bool parse_cmd_line(const int& argc, char ** argv)
     }
 
 
+
     if(option_exists(argv, argv+argc,"-potentials_rescale"))
     {
     char *N_string = option_parameter(argv, argv+argc, "-potentials_rescale");
@@ -467,8 +484,6 @@ bool parse_cmd_line(const int& argc, char ** argv)
          _potentials_rescale=atof(option_parameter( argv, argv+argc,"-potentials_rescale"));
     }
     }
-
-
 
    if(option_exists(argv, argv+argc,"-full_table_C"))
     {
@@ -718,7 +733,7 @@ bool parse_cmd_line(const int& argc, char ** argv)
 ////////////////////////////////
 ////////////////////////////////
 //QMC
-if(option_exists(argv, argv+argc,"-QMC"))
+    if(option_exists(argv, argv+argc,"-QMC"))
     {
     char *N_string = option_parameter(argv, argv+argc, "-QMC");
     if(!N_string) 
@@ -733,6 +748,36 @@ if(option_exists(argv, argv+argc,"-QMC"))
         _QMC_Nbins=atoi(option_parameter( argv, argv+argc,"-QMC"));
     }
     }
+
+    if(option_exists(argv, argv+argc,"-QMC_import"))
+    {
+    char *N_string = option_parameter(argv, argv+argc, "-QMC_import");
+    if(!N_string) 
+    {
+            printf("Error in reading -QMC_import parameter\n");
+            _input_error_code=322;
+            return false;
+    }
+    else 
+    {
+        _QMC_calculation=true;
+        _QMC_import_configurations=true;
+        sprintf(_QMC_import_conf_file, "%s", option_parameter( argv, argv+argc,"-QMC_import"));
+        FILE* input_conf_list=fopen(_QMC_import_conf_file, "r");
+        if(input_conf_list==NULL)
+        {
+            printf("Error in reading  list of configurations for import\n");
+            _input_error_code=322;
+            return false;
+        }
+        else
+        {
+            fscanf(input_conf_list, "%d",  &_QMC_Nbins);fclose(input_conf_list);
+        }
+    }
+    }
+
+
 
     if(option_exists(argv, argv+argc,"-QMC_Nsweeps"))
     {
@@ -851,7 +896,15 @@ if(option_exists(argv, argv+argc,"-QMC"))
     if(option_exists(argv, argv+argc,"-QMC_corr1"))
     {
 	   _QMC_corr1=true;
+	    _QMC_nondiag_corr1=false;
     }
+
+    if(option_exists(argv, argv+argc,"-QMC_corr1_nondiag"))
+    {
+	   _QMC_corr1=true;
+	    _QMC_nondiag_corr1=true;
+    }
+
 
     if(option_exists(argv, argv+argc,"-QMC_corrR"))
     {
@@ -987,6 +1040,28 @@ if(option_exists(argv, argv+argc,"-QMC"))
             _QMC_no_sign=true;
     }
 
+     if(option_exists(argv, argv+argc, "-QMC_complex"))
+    {
+            _QMC_complex_fields=true;
+    }
+
+    // if(option_exists(argv, argv+argc,"-MAX_RUNTIME"))
+    // {
+    // char *N_string = option_parameter(argv, argv+argc, "-MAX_RUNTIME");
+    // if(!N_string) 
+    // {
+    //         printf("Error in reading -MAX_RUNTIME parameter\n");
+    //         _input_error_code=323;
+    //         return false;
+    // }
+    // else 
+    // {
+    //      _QMC_max_runtime=atof(option_parameter( argv, argv+argc,"-MAX_RUNTIME"));
+    // }
+    // }
+    if(option_exists(argv,argv+argc,"-dry_run"))
+    {       _dry_run=true;}
+
 //QMC
 ////////////////////////////////
 ////////////////////////////////
@@ -1005,7 +1080,103 @@ if(option_exists(argv, argv+argc,"-QMC"))
 ////////////////////////////////
 ////////////////////////////////
 
-    return true;
+// Check for unrecognized options
+std::vector<std::string> valid_options = {
+"-test_geometry",
+"-compute_eigenvalues",
+"-compute_eigenstates",
+"-wannier",
+"-original_wf",
+"-manual_opt",
+"-no_C_data",
+"-only_spectrum",
+"-dispersion",
+"-logs",
+"-geometry_input",
+"-hoppings_input",
+"-e_min",
+"-ED_energy_limit",
+"-e_max",
+"-a_min",
+"-a_max",
+"-a_points",
+"-alpha_max_opt",
+"-b_opt",
+"-init_step_opt",
+"-dispersion_resolution",
+"-potentials_input",
+"-potentials_opt",
+"-potentials_opt_f",
+"-potentials_rescale",
+"-full_table_C",
+"-ED",
+"-ED_numerical",
+"-ED_int_up_down",
+"-ED_full",
+"-ED_int_zero",
+"-ED_full_subspace",
+"-ED_save_RAM",
+"-ED_Heff_opt",
+"-ED_output_H_eff",
+"-ED_check",
+"-observablesTB",
+"-TB_corrI",
+"-observablesBeta",
+"-observablesNt",
+"-observablesOmega_min",
+"-observablesOmega_max",
+"-observablesEnergy_min",
+"-observables_k_values",
+"-QMC",
+"-QMC_import",
+"-QMC_Nsweeps",
+"-QMC_Nsweeps_therm",
+"-QMC_schur",
+"-QMC_potentialsD",
+"-QMC_potentialsC1",
+"-QMC_potentialsC2",
+"-QMC_save",
+"-QMC_tolerance_GF",
+"-QMC_corr1",
+"-QMC_corr1_nondiag",
+"-QMC_corrR",
+"-QMC_corrI",
+"-QMC_eq_corr",
+"-QMC_p_rescale",
+"-QMC_ED_obs",
+"-QMC_ED_obs_output",
+"-QMC_ED_obs_ignore_zero",
+"-QMC_obs_histograms",
+"-QMC_plus_minus",
+"-QMC_openmp",
+"-QMC_corr_skip_blocks",
+"-QMC_no_sign",
+"-QMC_complex",
+"-dry_run",
+// "-MAX_RUNTIME",
+"-kinetic"
+};
+
+for (int i = 1; i < argc; i++) {
+    if (argv[i][0] == '-') {
+        // This is an option
+        bool found = false;
+        for (const auto& opt : valid_options) {
+            if (opt == argv[i]) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            printf("Error: Unrecognized option '%s'\n", argv[i]);
+            _input_error_code = 999; // Use a specific error code for unknown options
+            return 0;
+        }
+    }
+}
+
+return true;
+
 } 
 
 FILE* general_log_creation()
@@ -1173,6 +1344,9 @@ void print_parameters(FILE* file_out)
 
     if(_QMC_no_sign)
         fprintf(file_out, "additional QMC data processing without sign\n");
+
+    if(_QMC_complex_fields)
+        fprintf(file_out, "QMC fields are allowed to be complex\n");
 
     fflush(file_out);
 

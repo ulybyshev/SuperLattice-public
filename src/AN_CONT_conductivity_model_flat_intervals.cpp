@@ -179,11 +179,7 @@
 			for(int count_omega_int=0; count_omega_int<N_omega_int_points; count_omega_int++)
 			{
 				double current_omega=limit[count_p]+omega_int_delta*(double)count_omega_int;
-				double K_int;
-				if(fabs(current_omega)>1.0e-10)
-					K_int=(current_omega/__PI)*(cosh(current_omega*(current_euclidean_time-beta/2.0))/sinh(current_omega*beta/2.0));
-				else
-					K_int=(1.0/__PI)*(cosh(current_omega*(current_euclidean_time-beta/2.0))/(beta/2.0));
+				double K_int=kernel_conductivity(current_euclidean_time, current_omega);
 				J1[count_euclidean_time][count_p]+=omega_int_delta*K_int;
 			}
 		    }	
@@ -209,14 +205,40 @@
 		}	
 	}
 
+	void conductivity_model_flat_intervals::update_current_correlator(double* current_correlator)
+	{
+		for(int count_euclidean_time=0; count_euclidean_time<Nt_intervals_half; count_euclidean_time++)
+		{
+			current_correlator[count_euclidean_time]=0.0;
+			for(int count_p=0; count_p<number_parameters; count_p++)
+			{
+				current_correlator[count_euclidean_time]+=J1[count_euclidean_time][count_p]*this->conductivity_parameters[count_p];
+			}
+		}	
+	}
+
 
 	void conductivity_model_flat_intervals::update_variable(int index_for_update, unsigned int thread_rnd_seed, double width_proposal)
 	{
 		double lambda1=((double)rand_r(&(thread_rnd_seed))+1.0)/((double)RAND_MAX+1.0);
 		double lambda2=((double)rand_r(&(thread_rnd_seed))+1.0)/((double)RAND_MAX+1.0);
-		this->conductivity_parameters[this->indexes_varying_parameters[index_for_update]]+=width_proposal*sqrt(-2.0*log(lambda1))*cos(2.0*__PI*lambda2);
+		
+		index_updated_parameter=this->indexes_varying_parameters[index_for_update];
+		stored_parameter_value=this->conductivity_parameters[index_updated_parameter];
+		this->conductivity_parameters[index_updated_parameter]+=width_proposal*sqrt(-2.0*log(lambda1))*cos(2.0*__PI*lambda2);
 	}
 	
+	void conductivity_model_flat_intervals::return_back_variable(int index_for_update)
+	{
+		int parameter_index=0;
+		if(index_for_update<0)
+			parameter_index=index_updated_parameter;
+		else
+			parameter_index=this->indexes_varying_parameters[index_for_update];
+
+    	this->conductivity_parameters[parameter_index]=stored_parameter_value;
+	}
+
 
 	double conductivity_model_flat_intervals::control_sum_rule()
 	{

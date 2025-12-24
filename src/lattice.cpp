@@ -447,7 +447,7 @@ void general_lattice::index_orbitals_ham_array_killing()
 	delete[] index_orbitals_ham_array;
 }
 
-int general_lattice::index_spin_orbital_initial(int hamiltonian_index)//return index of spin orbital in the fill 1D array of orbitals
+int general_lattice::index_spin_orbital_initial(int hamiltonian_index) //return index of spin orbital in the fill 1D array of orbitals
 {
 	for(int index_site=0;index_site<2*total_number_orbitals; index_site++)
     {
@@ -458,7 +458,7 @@ int general_lattice::index_spin_orbital_initial(int hamiltonian_index)//return i
 }
 
 
-int general_lattice::index_spin_orbital(int hamiltonian_index)//return index of spin orbital in the fill 1D array of orbitals
+int general_lattice::index_spin_orbital(int hamiltonian_index)  const//return index of spin orbital in the fill 1D array of orbitals
 {
 	return hamiltonian_index!=-100 ? index_orbitals_ham_array[hamiltonian_index] : -100;
 }
@@ -666,7 +666,7 @@ void general_lattice::print_potentials_machine_read(FILE* file_out_potentials_al
 
 
 
-void general_lattice::find_closest_copy(double *fin_x, double* fin_y, double* fin_z, long int index_start, long int index_end)
+void general_lattice::find_closest_copy(double *fin_x, double* fin_y, double* fin_z, long int index_start, long int index_end) const
 {
     *fin_x=array_of_spin_orbitals[index_end].cart_x;
     *fin_y=array_of_spin_orbitals[index_end].cart_y;
@@ -705,12 +705,12 @@ void general_lattice::find_closest_copy(double *fin_x, double* fin_y, double* fi
 }
 
 
-void general_lattice::print_hoppings(FILE* file_out_spin_up, FILE* file_out_spin_down, FILE* file_out_spin_up_down,  FILE* file_out_spin_down_up )
+void general_lattice::print_hoppings(FILE* file_out_spin0, FILE* file_out_spin1, FILE* file_out_spin0_1,  FILE* file_out_spin1_0)
 {
-	fprintf(file_out_spin_up, "#X_start\tY_start\tZ_start\tX_stop\tY_stop\tZ_stop\thopping_re\thopping_im\n");
-	fprintf(file_out_spin_down, "#X_start\tY_start\tZ_start\tX_stop\tY_stop\tZ_stop\thopping_re\thopping_im\n");
-	fprintf(file_out_spin_up_down, "#X_start\tY_start\tZ_start\tX_stop\tY_stop\tZ_stop\thopping_re\thopping_im\n");
-	fprintf(file_out_spin_down_up, "#X_start\tY_start\tZ_start\tX_stop\tY_stop\tZ_stop\thopping_re\thopping_im\n");
+	fprintf(file_out_spin0, "#X_start\tY_start\tZ_start\tX_stop\tY_stop\tZ_stop\thopping_re\thopping_im\n");
+	fprintf(file_out_spin1, "#X_start\tY_start\tZ_start\tX_stop\tY_stop\tZ_stop\thopping_re\thopping_im\n");
+	fprintf(file_out_spin0_1, "#X_start\tY_start\tZ_start\tX_stop\tY_stop\tZ_stop\thopping_re\thopping_im\n");
+	fprintf(file_out_spin1_0, "#X_start\tY_start\tZ_start\tX_stop\tY_stop\tZ_stop\thopping_re\thopping_im\n");
 
 	for(int general_orbital_index=0;general_orbital_index<2*total_number_orbitals;general_orbital_index++)
 	{
@@ -730,13 +730,13 @@ void general_lattice::print_hoppings(FILE* file_out_spin_up, FILE* file_out_spin
 		    		continue;
 
 		    if(array_of_spin_orbitals[general_orbital_index].spin && array_of_spin_orbitals[sink_index].spin )
-				current_file_output=file_out_spin_up;
+				current_file_output=file_out_spin1;
 		    if(!array_of_spin_orbitals[general_orbital_index].spin && !array_of_spin_orbitals[sink_index].spin )
-				current_file_output=file_out_spin_down;
+				current_file_output=file_out_spin0;
 		    if(array_of_spin_orbitals[general_orbital_index].spin && !array_of_spin_orbitals[sink_index].spin )
-				current_file_output=file_out_spin_up_down;
+				current_file_output=file_out_spin1_0;
 		    if(!array_of_spin_orbitals[general_orbital_index].spin && array_of_spin_orbitals[sink_index].spin )
-				current_file_output=file_out_spin_down_up;
+				current_file_output=file_out_spin0_1;
 
 			double fin_x, fin_y, fin_z;
 			find_closest_copy(&fin_x, &fin_y, &fin_z, general_orbital_index, sink_index);

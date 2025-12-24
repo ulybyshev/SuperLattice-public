@@ -221,8 +221,11 @@ if(_QMC_corr1)
 		case spin_structure::single_det_no_symm:
 		{
 			compute_single_electron_GF(time0, true, true, time_displaced_GF);
-			compute_single_electron_GF(time0, true, false,time_displaced_GF);
-			compute_single_electron_GF(time0, false, true, time_displaced_GF);
+			if(_QMC_nondiag_corr1)
+			{
+			    compute_single_electron_GF(time0, true, false,time_displaced_GF);
+			    compute_single_electron_GF(time0, false, true, time_displaced_GF);
+			}
 			compute_single_electron_GF(time0, false, false, time_displaced_GF);
 			break;
 		}
@@ -252,20 +255,7 @@ if(_QMC_corr1)
 		case spin_structure::single_det_up_det_down_conj:
 		{
 			compute_single_electron_GF(time0, true, true, time_displaced_GF);
-
-			int number_parallel_threads_local=preferrable_number_threads_linalg(LAT_QMC_current->Nt,  10* LAT_QMC_current->Plat_general->number_repeated_orbitals* LAT_QMC_current->Plat_general->number_repeated_orbitals*global_k_values_storage.N_k);
-			parallel_for(LAT_QMC_current->Nt, number_parallel_threads_local, [&](int time_GF) {		
-				for(int sublat0=0; sublat0< LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat0++)
-				for(int sublat=0;  sublat < LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat++)
-				{
-					for(int count_k=0; count_k<global_k_values_storage.N_k; count_k++)
-					{
-						complex_template<float> GF_up=single_electron_GF[index_single_electron_GF(count_k,  true, true, sublat0, sublat, time_GF)].back();
-						single_electron_GF[index_single_electron_GF(count_k,  false, false, sublat0, sublat, time_GF)].back()=~GF_up;
-
-					}
-				}
-			});
+			compute_single_electron_GF(time0, false, false, time_displaced_GF);
 			break;
 		}
 		
@@ -363,7 +353,7 @@ int qmc_observables::compute_particle_numbers(complex_square_dense_matrix** equa
 					int index_current=LAT_QMC_current->Plat_general->index_spin_orbital( dir1_Y, dir2_Y, sublat_index, spin);
 					complex GF_element=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0, index_current, index_current);
 					result_real+=1.0-GF_element.re;
-					result_imag+=GF_element.im;
+					result_imag+=-GF_element.im;
 				}
 			}
 			else
@@ -377,7 +367,7 @@ int qmc_observables::compute_particle_numbers(complex_square_dense_matrix** equa
 					int index_current=LAT_QMC_current->Plat_general->index_spin_orbital( dir1_Y, dir2_Y, sublat_index, spin);
 					complex GF_element=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0, index_current, index_current); //assume that it costs 10 operations
 					result_real+=1.0-GF_element.re;
-					result_imag+=GF_element.im;
+					result_imag+=-GF_element.im;
 				}
 				#endif
 				#ifndef __OPENMP_USAGE
@@ -388,7 +378,7 @@ int qmc_observables::compute_particle_numbers(complex_square_dense_matrix** equa
 					int index_current=LAT_QMC_current->Plat_general->index_spin_orbital( dir1_Y, dir2_Y, sublat_index, spin);
 					complex GF_element=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0, index_current, index_current);
 					result_real+=1.0-GF_element.re;
-					result_imag+=GF_element.im;
+					result_imag+=-GF_element.im;
 				}
 				#endif
 			}
@@ -420,20 +410,20 @@ int qmc_observables::compute_ED_equal_time_obs(complex_square_dense_matrix** equ
 							//formation of determinant
 							if(current_wick_decomposition->GF_determinants[link].det_size==0)
 							{
-								g_term=g_term+current_wick_decomposition->GF_determinants[link].constant_factor;
+								g_term=g_term+current_wick_decomposition->GF_determinants[link].return_complex_factor();
 							}
 							else if(current_wick_decomposition->GF_determinants[link].det_size==1)
 							{
-								complex GF_element=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[0],  current_wick_decomposition->GF_determinants[link].GF_index2[0]);
-								g_term=g_term+current_wick_decomposition->GF_determinants[link].constant_factor*GF_element;
+								complex GF_element=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(0),  current_wick_decomposition->GF_determinants[link].GF_index2(0));
+								g_term=g_term+current_wick_decomposition->GF_determinants[link].return_complex_factor()*GF_element;
 							}
 							else if (current_wick_decomposition->GF_determinants[link].det_size==2)
 							{
-								complex GF_element00=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[0],  current_wick_decomposition->GF_determinants[link].GF_index2[0]);
-								complex GF_element01=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[0],  current_wick_decomposition->GF_determinants[link].GF_index2[1]);
-								complex GF_element10=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[1],  current_wick_decomposition->GF_determinants[link].GF_index2[0]);
-								complex GF_element11=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[1],  current_wick_decomposition->GF_determinants[link].GF_index2[1]);
-								g_term=g_term+current_wick_decomposition->GF_determinants[link].constant_factor*(GF_element00*GF_element11 - GF_element01*GF_element10);
+								complex GF_element00=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(0),  current_wick_decomposition->GF_determinants[link].GF_index2(0));
+								complex GF_element01=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(0),  current_wick_decomposition->GF_determinants[link].GF_index2(1));
+								complex GF_element10=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(1),  current_wick_decomposition->GF_determinants[link].GF_index2(0));
+								complex GF_element11=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(1),  current_wick_decomposition->GF_determinants[link].GF_index2(1));
+								g_term=g_term+current_wick_decomposition->GF_determinants[link].return_complex_factor()*(GF_element00*GF_element11 - GF_element01*GF_element10);
 							}
 							else 
 							{//formation of full determinant
@@ -441,9 +431,9 @@ int qmc_observables::compute_ED_equal_time_obs(complex_square_dense_matrix** equ
 								for(int det_index1=0; det_index1<current_wick_decomposition->GF_determinants[link].det_size; det_index1++)
 								for(int det_index2=0; det_index2<current_wick_decomposition->GF_determinants[link].det_size; det_index2++)
 								{
-									current_det.set_element(det_index1, det_index2, element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[det_index1],  current_wick_decomposition->GF_determinants[link].GF_index2[det_index2]));
+									current_det.set_element(det_index1, det_index2, element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(det_index1),  current_wick_decomposition->GF_determinants[link].GF_index2(det_index2)));
 								}
-								g_term=g_term+current_wick_decomposition->GF_determinants[link].constant_factor*current_det.determinant();
+								g_term=g_term+current_wick_decomposition->GF_determinants[link].return_complex_factor()*current_det.determinant();
 							}					
 						}
 
@@ -470,20 +460,20 @@ int qmc_observables::compute_ED_equal_time_obs(complex_square_dense_matrix** equ
 							//formation of determinant
 							if(current_wick_decomposition->GF_determinants[link].det_size==0)
 							{
-								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].constant_factor;
+								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].return_complex_factor();
 							}
 							else if(current_wick_decomposition->GF_determinants[link].det_size==1)
 							{
-								complex GF_element=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[0],  current_wick_decomposition->GF_determinants[link].GF_index2[0]);
-								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].constant_factor*GF_element;
+								complex GF_element=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(0),  current_wick_decomposition->GF_determinants[link].GF_index2(0));
+								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].return_complex_factor()*GF_element;
 							}
 							else if (current_wick_decomposition->GF_determinants[link].det_size==2)
 							{
-								complex GF_element00=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[0],  current_wick_decomposition->GF_determinants[link].GF_index2[0]);
-								complex GF_element01=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[0],  current_wick_decomposition->GF_determinants[link].GF_index2[1]);
-								complex GF_element10=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[1],  current_wick_decomposition->GF_determinants[link].GF_index2[0]);
-								complex GF_element11=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[1],  current_wick_decomposition->GF_determinants[link].GF_index2[1]);
-								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].constant_factor*(GF_element00*GF_element11 - GF_element01*GF_element10);
+								complex GF_element00=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(0),  current_wick_decomposition->GF_determinants[link].GF_index2(0));
+								complex GF_element01=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(0),  current_wick_decomposition->GF_determinants[link].GF_index2(1));
+								complex GF_element10=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(1),  current_wick_decomposition->GF_determinants[link].GF_index2(0));
+								complex GF_element11=element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(1),  current_wick_decomposition->GF_determinants[link].GF_index2(1));
+								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].return_complex_factor()*(GF_element00*GF_element11 - GF_element01*GF_element10);
 							}
 							else 
 							{//formation of full determinant
@@ -491,9 +481,9 @@ int qmc_observables::compute_ED_equal_time_obs(complex_square_dense_matrix** equ
 								for(int det_index1=0; det_index1<current_wick_decomposition->GF_determinants[link].det_size; det_index1++)
 								for(int det_index2=0; det_index2<current_wick_decomposition->GF_determinants[link].det_size; det_index2++)
 								{
-									current_det.set_element(det_index1, det_index2, element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1[det_index1],  current_wick_decomposition->GF_determinants[link].GF_index2[det_index2]));
+									current_det.set_element(det_index1, det_index2, element_green_function<complex_square_dense_matrix>(equal_time_GF, 0,  current_wick_decomposition->GF_determinants[link].GF_index1(det_index1),  current_wick_decomposition->GF_determinants[link].GF_index2(det_index2)));
 								}
-								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].constant_factor*current_det.determinant();
+								g_term[batch_links]=g_term[batch_links]+current_wick_decomposition->GF_determinants[link].return_complex_factor()*current_det.determinant();
 							}
 						}					
 				});
@@ -1096,26 +1086,26 @@ complex qmc_observables::get_GF_element_wick(Wick_term* wick_term, int index1, i
 	if(index1>=wick_term->det_size || index2>=wick_term->det_size)
 		return complex(0.0,0.0);
 	
-	if(wick_term->time_index1[index1]==0)
+	if(wick_term->time_index1(index1)==0)
 	{
-		if(wick_term->time_index2[index2]==0)
+		if(wick_term->time_index2(index2)==0)
 		{
- 			return element_green_function<complex_square_dense_matrix>(equal_time_GF, time0,  wick_term->GF_index1[index1],  wick_term->GF_index2[index2]);
+ 			return element_green_function<complex_square_dense_matrix>(equal_time_GF, time0,  wick_term->GF_index1(index1),  wick_term->GF_index2(index2));
 		}
 		else
 		{
-			return element_green_function<complex_square_dense_matrix_float>(time_displaced_GF_inv, time_GF,  wick_term->GF_index1[index1],  wick_term->GF_index2[index2]);
+			return element_green_function<complex_square_dense_matrix_float>(time_displaced_GF_inv, time_GF,  wick_term->GF_index1(index1),  wick_term->GF_index2(index2));
 		}
 	}
 	else
 	{
-		if(wick_term->time_index2[index2]==0)
+		if(wick_term->time_index2(index2)==0)
 		{
-			return element_green_function<complex_square_dense_matrix_float>(time_displaced_GF, time_GF,    wick_term->GF_index1[index1],  wick_term->GF_index2[index2]);
+			return element_green_function<complex_square_dense_matrix_float>(time_displaced_GF, time_GF,    wick_term->GF_index1(index1),  wick_term->GF_index2(index2));
 		}
 		else
 		{
-			return element_green_function<complex_square_dense_matrix>(equal_time_GF, end_time,  wick_term->GF_index1[index1],  wick_term->GF_index2[index2]);
+			return element_green_function<complex_square_dense_matrix>(equal_time_GF, end_time,  wick_term->GF_index1(index1),  wick_term->GF_index2(index2));
 		}
 	}
 
@@ -1127,8 +1117,8 @@ int qmc_observables::compute_ED_corr(int correlator_index,int time0, complex_squ
 
 
 				{
-					Wick_decomposition<Wick_term>* initial_wick_decomposition=&(ED_operators_observables.ED_correlators_wick_zero_time[correlator_index]);
-					long int N_operations=20*initial_wick_decomposition->N_terms*initial_wick_decomposition->GF_determinants[0].det_size*initial_wick_decomposition->GF_determinants[0].det_size*initial_wick_decomposition->GF_determinants[0].det_size;
+					Wick_decomposition<Wick_term>* initial_wick_decomposition=&(ED_operators_observables.ED_correlators_wick_direct_order[correlator_index]);
+					long int N_operations=20*initial_wick_decomposition->N_terms*initial_wick_decomposition->average_det3_size();
 					int number_parallel_threads_local=preferrable_number_threads_linalg(LAT_QMC_current->Nt, N_operations);
 					parallel_for(LAT_QMC_current->Nt, number_parallel_threads_local, [&](int  time_GF) {		
 
@@ -1154,12 +1144,12 @@ int qmc_observables::compute_ED_corr(int correlator_index,int time0, complex_squ
 							//formation of determinant
 							if(current_wick_decomposition->GF_determinants[link].det_size==0)
 							{
-								g_term=g_term+current_wick_decomposition->GF_determinants[link].constant_factor;
+								g_term=g_term+current_wick_decomposition->GF_determinants[link].return_complex_factor();
 							}
 							else if(current_wick_decomposition->GF_determinants[link].det_size==1)
 							{
 								complex GF_element=get_GF_element_wick(&(current_wick_decomposition->GF_determinants[link]), 0, 0,  time0,  end_time,  time_GF,  time_displaced_GF,time_displaced_GF_inv,  equal_time_GF);
-								g_term=g_term+current_wick_decomposition->GF_determinants[link].constant_factor*GF_element;
+								g_term=g_term+current_wick_decomposition->GF_determinants[link].return_complex_factor()*GF_element;
 							}
 							else if (current_wick_decomposition->GF_determinants[link].det_size==2)
 							{
@@ -1167,7 +1157,7 @@ int qmc_observables::compute_ED_corr(int correlator_index,int time0, complex_squ
 								complex GF_element01=get_GF_element_wick(&(current_wick_decomposition->GF_determinants[link]), 0, 1,  time0,  end_time,  time_GF,  time_displaced_GF,time_displaced_GF_inv,  equal_time_GF);
 								complex GF_element10=get_GF_element_wick(&(current_wick_decomposition->GF_determinants[link]), 1, 0,  time0,  end_time,  time_GF,  time_displaced_GF,time_displaced_GF_inv,  equal_time_GF);								
 								complex GF_element11=get_GF_element_wick(&(current_wick_decomposition->GF_determinants[link]), 1, 1,  time0,  end_time,  time_GF,  time_displaced_GF,time_displaced_GF_inv,  equal_time_GF);
-								g_term=g_term+current_wick_decomposition->GF_determinants[link].constant_factor*(GF_element00*GF_element11 - GF_element01*GF_element10);
+								g_term=g_term+current_wick_decomposition->GF_determinants[link].return_complex_factor()*(GF_element00*GF_element11 - GF_element01*GF_element10);
 							}
 							else 
 							{//formation of full determinant
@@ -1177,7 +1167,7 @@ int qmc_observables::compute_ED_corr(int correlator_index,int time0, complex_squ
 								{
 									current_det.set_element(det_index1, det_index2, get_GF_element_wick(&(current_wick_decomposition->GF_determinants[link]), det_index1, det_index2,  time0,  end_time,  time_GF,  time_displaced_GF,time_displaced_GF_inv,  equal_time_GF));
 								}
-								g_term=g_term+current_wick_decomposition->GF_determinants[link].constant_factor*current_det.determinant();
+								g_term=g_term+current_wick_decomposition->GF_determinants[link].return_complex_factor()*current_det.determinant();
 							}					
 						}
 						complex_template<float> corr_result=ED_corr[correlator_index][index_ED_corr(time_GF)].back();
@@ -1263,6 +1253,8 @@ int qmc_observables::compute_single_electron_GF(int time0, bool spin0, bool spin
 				{
 					if(spin0)
 						solution_index= LAT_QMC_current->Plat_general->array_of_spin_orbitals[index0].index_inside_Hamiltonian;
+					else
+						solution_index= LAT_QMC_current->Plat_general->array_of_spin_orbitals[index0].index_inside_Hamiltonian-spin_shift;
 					break;
 				}
 			}
@@ -1274,18 +1266,27 @@ int qmc_observables::compute_single_electron_GF(int time0, bool spin0, bool spin
 				{
 					int dir1=R1/LAT_QMC_current->Plat_general->N2;
 					int dir2=R1%LAT_QMC_current->Plat_general->N2;
-					complex exponent_factor=exp(pi_exp*( (double)k1*(double)dir1/(double)(LAT_QMC_current->Plat_general->N1) +  (double)k2*(double)dir2/(double)(LAT_QMC_current->Plat_general->N2)  ));
+					complex exponent_factor=exp(-pi_exp*( (double)k1*(double)dir1/(double)(LAT_QMC_current->Plat_general->N1) +  (double)k2*(double)dir2/(double)(LAT_QMC_current->Plat_general->N2)  ));
 										
 					int dir1_1=(dir1+dir1_0)%LAT_QMC_current->Plat_general->N1;
 					int dir2_1=(dir2+dir2_0)%LAT_QMC_current->Plat_general->N2;
 
-					for(int time_GF=0; time_GF<LAT_QMC_current->Nt; time_GF++) 
+					for(int time_GF_real=0; time_GF_real<LAT_QMC_current->Nt; time_GF_real++) 
 					{		
-
+						int time_GF;
+						if(time_GF_real==0)
+							time_GF=0;
+						else
+							time_GF=LAT_QMC_current->Nt-time_GF_real;
 						int end_time=(time0+time_GF)%LAT_QMC_current->Nt;
 						double global_sign= time0<=end_time ? -1.0 : 1.0;
 						for(int sublat=0;  sublat < LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat++)
 						{
+							
+							if(!_QMC_nondiag_corr1 && sublat!=sublat0)
+							{
+							    continue;
+							}
 							
 							int index1=LAT_QMC_current->Plat_general->index_spin_orbital(dir1_1, dir2_1, sublat, spin);
 							if( LAT_QMC_current->Plat_general->array_of_spin_orbitals[index1].vacancy)
@@ -1331,23 +1332,46 @@ int qmc_observables::compute_single_electron_GF(int time0, bool spin0, bool spin
 										result_index=LAT_QMC_current->Plat_general->array_of_spin_orbitals[index1].index_inside_Hamiltonian;
 										det_index=0;
 									}
+									else
+									{
+										result_index=LAT_QMC_current->Plat_general->array_of_spin_orbitals[index1].index_inside_Hamiltonian-spin_shift;
+										det_index=0;										
+									}
 									break;
 								}
 							}
 							if(result_index<0)
 								continue;
 							
-							complex current_solution_element=time_displaced_GF[det_index][time_GF].get_element(result_index,solution_index);
-							complex_template<float> GF_result=single_electron_GF[index_single_electron_GF(k_general,  spin0, spin, sublat0, sublat, time_GF)].back();
-
-							complex GF_delta;
-							if(time_GF==0 && sublat0==sublat && dir1==0 && dir2==0 && spin==spin0)
-								GF_delta=exponent_factor*(1.0+global_sign*current_solution_element)/(double)(LAT_QMC_current->Plat_general->N1* LAT_QMC_current->Plat_general->N2);
+							complex current_solution_element;
+							complex real_solution_element;
+							if(LAT_QMC_current->flag_spin_symmetry==spin_structure::single_det_up_det_down_conj && spin0==false && spin==false)
+								current_solution_element=~(time_displaced_GF[det_index][time_GF].get_element(solution_index, result_index));
 							else
-								GF_delta=exponent_factor*global_sign*current_solution_element/(double)(LAT_QMC_current->Plat_general->N1* LAT_QMC_current->Plat_general->N2);
+								current_solution_element=time_displaced_GF[det_index][time_GF].get_element(solution_index, result_index);
+
+							if(time_GF==0 && sublat0==sublat && dir1==0 && dir2==0 && spin==spin0)
+							{
+								current_solution_element=(1.0+global_sign*current_solution_element);
+								real_solution_element=1.0-current_solution_element;
+							}
+							else if(time_GF==0)
+							{
+								current_solution_element=global_sign*current_solution_element;
+								real_solution_element=-current_solution_element;
+							}
+							else
+							{
+								current_solution_element=global_sign*current_solution_element;
+								real_solution_element=current_solution_element;
+							}
+							
+
+							complex_template<float> GF_result=single_electron_GF[index_single_electron_GF(k_general,  spin0, spin, sublat0, sublat, time_GF_real)].back();
+							complex GF_delta=exponent_factor*real_solution_element/(double)(LAT_QMC_current->Plat_general->N1* LAT_QMC_current->Plat_general->N2);
 
 							GF_result=GF_result+complex_template<float>(GF_delta.re,GF_delta.im);
-							single_electron_GF[index_single_electron_GF(k_general,  spin0, spin, sublat0, sublat, time_GF)].back()=GF_result;
+							single_electron_GF[index_single_electron_GF(k_general,  spin0, spin, sublat0, sublat, time_GF_real)].back()=GF_result;
 
 						}
 					}

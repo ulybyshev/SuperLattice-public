@@ -26,7 +26,7 @@ unsigned long generate_unique_seed() {
     std::string node_info = std::string(hostname) + std::to_string(getpid());
     
     std::hash<std::string> hasher;
-    return hasher(node_info) ^ static_cast<unsigned long>(time(nullptr));
+    return hasher(node_info) ^ static_cast<unsigned long>(std::time(nullptr));
 }
 
 
@@ -669,9 +669,102 @@ void qmc_lattice<cont_field_type1, cont_field_type2>::print_configuration(FILE* 
 			}
 		}
 	}
-
-
 }
+
+
+
+
+template <typename cont_field_type1, typename cont_field_type2>
+int qmc_lattice<cont_field_type1, cont_field_type2>::import_configuration(FILE* file_in, complex* phase_factor_in)
+{
+	if (feof(file_in) || ftell(file_in)==-1)
+	{
+		 fprintf(log_file, "conf file: Already at EOF before reading!\n");fflush(log_file);
+		 return 0;
+	}
+
+	fscanf(file_in, "%le%le", &(phase_factor_in->re), &(phase_factor_in->im));
+	int Nt_in;
+	fscanf(file_in, "%d", &Nt_in);
+	if(Nt_in!=Nt)
+	{
+		fprintf(log_file, "Nt mismatch in input_configurations: Nt=%d Nt_in=%d\n", Nt, Nt_in);fflush(log_file);
+		return 0;
+	}
+	int N_discrete_fields_in;
+	fscanf(file_in, "%d", &N_discrete_fields_in);
+	if(N_discrete_fields!=N_discrete_fields_in)
+	{
+		fprintf(log_file, "N_discrete_fields mismatch in input_configurations: N_discrete_fields=%d N_discrete_fields_in=%d\n", N_discrete_fields, N_discrete_fields_in);fflush(log_file);
+		return 0;
+	}
+	{
+		for(int count_t=0; count_t<Nt;count_t++)
+		{
+			for(int count_field=0; count_field<N_discrete_fields; count_field++)
+			{
+				int buffer_int;
+				fscanf(file_in, "%d%d%d", &buffer_int, &buffer_int, &(discrete_field[count_t][count_field]));
+			}
+		}
+	}
+	int N_cont1_fields_in;
+	fscanf(file_in, "%d", &N_cont1_fields_in);
+	if(N_cont1_fields!=N_cont1_fields_in)
+	{
+		fprintf(log_file, "N_cont1_fields mismatch in input_configurations: N_cont1_fields=%d N_cont1_fields_in=%d\n",N_cont1_fields, N_cont1_fields_in);fflush(log_file);
+		return 0;
+	}
+	{
+		for(int count_t=0; count_t<Nt;count_t++)
+		{
+			for(int count_field=0; count_field<N_cont1_fields; count_field++)
+			{
+				int buffer_int;
+				complex buffer_complex;
+				fscanf(file_in, "%d%d%le%le",&buffer_int,&buffer_int, &(buffer_complex.re), &(buffer_complex.im));
+				if constexpr (std::is_same<cont_field_type1, complex>::value)
+				{
+					cont1_field[count_t][count_field]=buffer_complex;
+				}
+				else
+				{
+					cont1_field[count_t][count_field]=buffer_complex.re;
+				}
+			}
+		}
+	}
+	int N_cont2_fields_in;
+	fscanf(file_in, "%d", &N_cont2_fields_in);
+	if(N_cont2_fields!=N_cont2_fields_in)
+	{
+		fprintf(log_file, "N_cont2_fields mismatch in input_configurations: N_cont2_fields=%d N_cont2_fields_in=%d\n",N_cont2_fields, N_cont2_fields_in);fflush(log_file);
+		return 0;
+	}
+	{
+		for(int count_t=0; count_t<Nt;count_t++)
+		{
+			for(int count_field=0; count_field<N_cont2_fields; count_field++)
+			{
+				int buffer_int;
+				complex buffer_complex;
+				complex field=cont2_field[count_t][count_field];
+				fscanf(file_in, "%d%d%le%le",&buffer_int, &buffer_int, &(buffer_complex.re), &(buffer_complex.im));
+				if constexpr (std::is_same<cont_field_type2, complex>::value)
+				{
+					cont2_field[count_t][count_field]=buffer_complex;
+				}
+				else
+				{
+					cont2_field[count_t][count_field]=buffer_complex.re;
+				}
+			}
+		}
+	}
+	return 1;
+}
+
+
 
 
 
@@ -1890,9 +1983,9 @@ fermionic_determinant<cont_field_type1, cont_field_type2>::fermionic_determinant
 		else
 		{
 			if(spin)
-				log_file=fopen_my("fermionic_determinant_up_log.txt", "w");
+				log_file=fopen_my("fermionic_determinant_spin1.txt", "w");
 			else
-				log_file=fopen_my("fermionic_determinant_down_log.txt", "w");
+				log_file=fopen_my("fermionic_determinant_spin0.txt", "w");
 		}
 
 

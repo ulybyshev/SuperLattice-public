@@ -1,4 +1,5 @@
 #include "constants.h"
+//Naming convention: __DOUBLE_UNFERSCOPE_WITH_CAPITALLETTERS - for preprocessor definitions; _one_underscope_and_lowercase  - for global constants
 //real definition of global constants and default values
 
 char _log_output_directory[1024];
@@ -86,6 +87,8 @@ bool _QMC_potentialsC2=false;
 char _QMC_potentialsC2_file[1024];
 bool _QMC_complex_fields=false;
 bool _QMC_save_configurations=false;
+bool _QMC_import_configurations=false;
+char _QMC_import_conf_file[1024];
 double _tolerance_GF_inconsystency=1.0e-5;
 bool _QMC_corr1=false;
 bool _QMC_corrR=false;
@@ -106,6 +109,8 @@ double  _global_factor_qmc_potential=1.0;
 int _QMC_openmp_threads=1;
 int _QMC_corr_skip_blocks=-1;
 int _QMC_no_sign=false;
+bool _QMC_nondiag_corr1=false;
+//double _QMC_max_runtime=-1.0;
 
 
 bool _flag_kinetic_theory=false;
@@ -116,3 +121,5 @@ double _potentials_rescale=1.0;
 
 
 int _fixed_number_schur_iterations=-1;
+
+bool _dry_run=false;

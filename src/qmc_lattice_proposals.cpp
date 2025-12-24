@@ -54,7 +54,7 @@ double qmc_lattice<cont_field_type1, cont_field_type2>::local_proposal_field (fi
 					double number1=gsl_rng_uniform(this->mtrand);
 					double number2=gsl_rng_uniform(this->mtrand);
 					double gauss_number_re=cos(2.0*my_pi*number1)*sqrt(-2.0*log(number2));
-					double gauss_number_im=sin(2.0*my_pi*number1)*sqrt(-2.0*log(number2));
+					double gauss_number_im=0.0;//for now, we do not have any updates of imaginary part of the fields
 					complex new_field (old_field.re + gauss_number_re, old_field.im + gauss_number_im);
 					cont1_field_new[time_index][space_index]=new_field;
 					return 1.0;
@@ -81,7 +81,7 @@ double qmc_lattice<cont_field_type1, cont_field_type2>::local_proposal_field (fi
 				double number1=gsl_rng_uniform(this->mtrand);
 				double number2=gsl_rng_uniform(this->mtrand);
 				double gauss_number_re=cos(2.0*my_pi*number1)*sqrt(-2.0*log(number2));
-				double gauss_number_im=sin(2.0*my_pi*number1)*sqrt(-2.0*log(number2));
+				double gauss_number_im=0.0;//for now, we do not have any updates of imaginary part of the fields
 				complex new_field (old_field.re + gauss_number_re, old_field.im + gauss_number_im);
 				cont2_field_new[time_index][space_index]=new_field;
 				return 1.0;
@@ -101,7 +101,6 @@ double qmc_lattice<cont_field_type1, cont_field_type2>::local_proposal_field (fi
 
 				if(flag_gaussian_update)
 				{
-					//update both real and imaginary time value
 					cont_field_type2 old_field=cont2_field[time_index][space_index];
 					double number1=gsl_rng_uniform(this->mtrand);
 					double number2=gsl_rng_uniform(this->mtrand);

@@ -79,11 +79,18 @@ def export_regular_hoppings(hoppings: Iterable[dict]) -> str:
     hoppings = list(hoppings)
     lines = [str(len(hoppings))]
     for hop in hoppings:
-        line = (
-            f"{hop['label']} {hop['mu1']} {hop['sigma1']} "
-            f"{hop['shift_dx']} {hop['shift_dy']} {hop['mu2']} {hop['sigma2']} "
-            f"{hop['real']} {hop['imag']}"
-        )
+        if hop['chem_pot']:
+            line = (
+                f"{hop['label']} {hop['mu1']} {hop['sigma1']} "
+                f"{hop['shift_dx']} {hop['shift_dy']} {hop['mu2']} {hop['sigma2']} "
+                f"{hop['real']} {hop['imag']}"
+            )
+        else:
+            line = (
+                f"{hop['label']} {hop['mu1']} {hop['sigma1']} "
+                f"{hop['shift_dx']} {hop['shift_dy']} {hop['mu2']} {hop['sigma2']} "
+                f"{-hop['real']} {-hop['imag']}"
+            )       
         lines.append(line)
     return '\n'.join(lines)
 

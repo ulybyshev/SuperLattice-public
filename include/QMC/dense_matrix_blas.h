@@ -22,6 +22,7 @@
 #include <gsl/gsl_linalg.h>
 
 #define _MEMCPY_CHUNK_SIZE 2048
+#define _ALIGNMENT_BLOCK  64
 
 class  complex_square_dense_matrix
 {

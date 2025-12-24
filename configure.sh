@@ -10,7 +10,7 @@ COMPILE_SUPERLU="no"
 COMPILE_GSL="no"
 INSTALL_BLAS="no"
 INIT="no"
-USER_BLAS=""
+USER_BLAS="-Wl,--no-as-needed -lmkl_intel_lp64 -lmkl_sequential -lmkl_core  -lm -ldl"
 
 ORIGINAL_USER_BLAS="$USER_BLAS"
 

@@ -2,11 +2,13 @@
 #define   __OBS_CC
 #include "lattice.h"
 #include "input_output.h"
+
+/*
 #ifdef __OPENMP_USAGE
 #include <omp.h>
 #define _MAX_THREADS_OBS 1
 #endif
-
+*/
 
 
 class current_correlator

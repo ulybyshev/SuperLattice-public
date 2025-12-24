@@ -1,6 +1,9 @@
  //declaration of global constants and default values 
+ //Naming convention: __DOUBLE_UNFERSCOPE_WITH_CAPITALLETTERS - for preprocessor definitions; _one_underscope_and_lowercase  - for global constants
 #ifndef   __SL_CONSTANTS
 #define   __SL_CONSTANTS
+
+extern bool _dry_run;
 
 extern char _log_output_directory[1024];
 extern char _geometry_description_file[1024];
@@ -88,8 +91,10 @@ extern bool _QMC_potentialsC1;
 extern char _QMC_potentialsC1_file[1024];
 extern bool _QMC_potentialsC2;
 extern char _QMC_potentialsC2_file[1024];
-extern bool _QMC_complex_fields;//if true, turns on complex fields e.g. for  complex langevin, thimbles or GF solutions
+extern bool _QMC_complex_fields;//if true, turns on complex fields e.g. for  complex langevin, thimbles or GF solutions (right now used for the import of complex saddle point field configurations)
 extern bool _QMC_save_configurations;
+extern bool _QMC_import_configurations;//if true, configurations are imported from files,
+extern char _QMC_import_conf_file[1024];//list of file names for each bin of imported configurations
 extern double _tolerance_GF_inconsystency; //blocks in sweeps are skipped if GF error is larger than this number (1.0e-5 by default)
 //For QMC observables
 extern bool _QMC_corr1;
@@ -113,7 +118,8 @@ extern int _QMC_corr_skip_blocks;//All time-displaced correlators can in princip
 //however, it is too costly and probably not beneficial due to autocorrelations if not all fields are updated. 
 //thus certain amount of blocks can be skipped. Default value  -1 corresponds to computation of correlators only after full sweep
 extern int _QMC_no_sign;//if true, both sign-full and sign-less data procesings are provided in QMC run
-
+extern bool _QMC_nondiag_corr1;//if true, compute spin and sublattice-nodiagonal single electron correlations ( false by default)
+//extern double _QMC_max_runtime;//maximum runtime in seconds for QMC calculation; if -1, no time limit is enforced (default: -1)
 
 
 //for kinetic theory

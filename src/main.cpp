@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <ctime>
 #include "constants.h"
 #include "input_output.h" 
 #include "lattice.h"
@@ -47,8 +48,23 @@ int main(int argc, char ** argv)
   	fflush(general_log);
 
 	FILE* geometry_in=fopen(_geometry_description_file,"r");
+	if(geometry_in==NULL)
+	{
+		printf("geometry file does not exist\n");
+		return 1;
+	}
 	FILE* hoppings_in=fopen(_hoppings_description_file,"r");
+	if(hoppings_in==NULL)
+	{
+		printf("hoppings file does not exist\n");
+		return 1;
+	}
 	FILE* potentials_in=fopen(_potentials_description_file,"r");
+	if(potentials_in==NULL)
+	{
+		printf("potentials file does not exist\n");
+		return 1;
+	}
 
 	general_lattice S1(geometry_in, hoppings_in, potentials_in,  general_log);
 
@@ -60,15 +76,15 @@ int main(int argc, char ** argv)
 		FILE* output_full_list=fopen_my("test_output_full_list.txt", "w");
 		S1.print_full_list(output_full_list);
 		fclose(output_full_list);
-		FILE* file_out_spin_up=fopen_my("test_output_hoppings_spin_up.txt", "w");
-		FILE* file_out_spin_down=fopen_my("test_output_hoppings_spin_down.txt", "w");
-		FILE* file_out_spin_up_down=fopen_my("test_output_hoppings_spin_up_down.txt", "w");
-		FILE* file_out_spin_down_up=fopen_my("test_output_hoppings_spin_down_up.txt", "w");
-		S1.print_hoppings(file_out_spin_up,   file_out_spin_down,   file_out_spin_up_down,    file_out_spin_down_up );
-		fclose(file_out_spin_up);
-		fclose(file_out_spin_down);
-		fclose(file_out_spin_down_up);
-		fclose(file_out_spin_up_down);
+		FILE* file_out_spin0=fopen_my("test_output_hoppings_spin0.txt", "w");
+		FILE* file_out_spin1=fopen_my("test_output_hoppings_spin1.txt", "w");
+		FILE* file_out_spin0_1=fopen_my("test_output_hoppings_spin0_1.txt", "w");
+		FILE* file_out_spin1_0=fopen_my("test_output_hoppings_spin1_0.txt", "w");
+		S1.print_hoppings(file_out_spin0,   file_out_spin1,   file_out_spin0_1,    file_out_spin1_0 );
+		fclose(file_out_spin0);
+		fclose(file_out_spin1);
+		fclose(file_out_spin0_1);
+		fclose(file_out_spin1_0);
 
 		FILE* output_potentials=fopen_my("test_output_all_potentials.txt", "w");
 		FILE* output_potentials_centered=fopen_my("test_output_centered_potentials.txt", "w");
@@ -97,8 +113,25 @@ int main(int argc, char ** argv)
 
 	if(potentials_in!=NULL)
 	    fclose(potentials_in);
-	    
-	    	
+	
+	if(_dry_run)
+	{
+		printf("==================================================\n");
+ 		printf("\033[1;31mSuperLattice is running in 'dry_run' MODE.\033[0m\n");
+		printf("No actual computations will start.\n");
+		printf("==================================================\n");
+		printf("\n");
+		printf("'general_log'.txt created successfully.\n");
+		printf("\n");
+		printf("==================================================\n");
+		printf("If you see this message, your computation will most likely successfully start:\n");
+		printf("There are no typos in your cmd-line flags, geometry and hopping files do exist.\n");
+		printf("Consider checking 'general_log.txt' in order to verify your parameters.\n");
+		printf("\n");
+		printf("Turn 'dry_run'  off, by removing the '-dry_run' flag.\n");
+		return 0;
+	}
+
 	//start of real calculation
 	fprintf(general_log, "Spin_symmetry=%d\n",S1.spin_symmetry_detection());fflush(general_log);	
 	S1.fill_hamiltonian( );
@@ -341,21 +374,75 @@ int main(int argc, char ** argv)
 		}
 		else
 		{
-
-		
+			FILE* import_configurations=NULL;
 			qmc_observables QMC_bindata(LAT_QMC);
 			qmc_observables QMC_bindata_signless(LAT_QMC);//in case if signless processing is needed
-			qmc_simulation QMC_therm(_QMC_therm_Nsweeps, LAT_QMC);
-			QMC_therm.set_update_type(STlocal_update_type::STlocal_basic);
-			QMC_therm.compute_observables=false;
-			QMC_therm.one_bin();
-			
+
+			// // Runtime tracking variables for MAX_RUNTIME feature
+			// std::clock_t qmc_start_time = std::clock();
+			// double total_bin_time = 0.0;
+			// int completed_bins = 0;
+
+			if(!_QMC_import_configurations)
+			{
+				qmc_simulation QMC_therm(_QMC_therm_Nsweeps, LAT_QMC);
+				QMC_therm.set_update_type(STlocal_update_type::STlocal_basic);
+				QMC_therm.compute_observables=false;
+				QMC_therm.one_bin();
+			}
+			else
+			{
+				qmc_simulation::current_id++;//to have consistent numbering of bins despite thermalization is missing
+				import_configurations=fopen(_QMC_import_conf_file, "r");
+				fscanf(import_configurations, "%d", &_QMC_Nbins);
+				fprintf(general_log, "Nbins= %d, Configuration lists import from %s\n",_QMC_Nbins, _QMC_import_conf_file);fflush(general_log);
+			}
+
 
 			for(int count_bins=0; count_bins<_QMC_Nbins; count_bins++)
 			{
+				// // Check if we should stop due to MAX_RUNTIME constraint
+				// if(_QMC_max_runtime > 0 && count_bins >= 2)
+				// {
+				// 	double elapsed_time = (std::clock() - qmc_start_time) / (double)CLOCKS_PER_SEC;
+				// 	double avg_bin_time = total_bin_time / completed_bins;
+				// 	double estimated_next_bin_time = avg_bin_time;
+				// 	double estimated_total_time = elapsed_time + estimated_next_bin_time;
+					
+				// 	if(estimated_total_time > _QMC_max_runtime)
+				// 	{
+				// 		fprintf(general_log, "MAX_RUNTIME limit reached: stopping before bin %d\n", count_bins+1);
+				// 		fprintf(general_log, "Elapsed time: %.2f s, Average bin time: %.2f s\n", elapsed_time, avg_bin_time);
+				// 		fprintf(general_log, "Estimated time for next bin would exceed MAX_RUNTIME (%.2f s)\n", _QMC_max_runtime);
+				// 		fprintf(general_log, "Completed %d bins out of %d requested\n", count_bins, _QMC_Nbins);
+				// 		fflush(general_log);
+				// 		break;
+				// 	}
+				// }
+
+				// std::clock_t bin_start_time = std::clock();
+				
 				qmc_simulation QMC_bin(_QMC_Nsweeps, LAT_QMC);
-				QMC_bin.set_update_type(STlocal_update_type::STlocal_basic);
-				QMC_bin.one_bin();
+				if(!_QMC_import_configurations)
+				{
+					QMC_bin.set_update_type(STlocal_update_type::STlocal_basic);
+					QMC_bin.one_bin();
+				}
+				else
+				{
+					char current_conf_list_name[1024];
+					if (fscanf(import_configurations, "%s", current_conf_list_name) == EOF) 
+						break;
+					FILE* current_conf_list=fopen(current_conf_list_name, "r");
+					if(current_conf_list==NULL)
+						break;
+					fprintf(general_log, "Bin %d Configurations import from %s\n", count_bins,current_conf_list_name);fflush(general_log);
+					//import of the first configuration
+					QMC_bin.set_update_type(STlocal_update_type::empty);
+					QMC_bin.file_for_import=current_conf_list;
+					QMC_bin.one_bin();
+					fclose(current_conf_list);
+				}			
 				QMC_bindata.rebinning(QMC_bin.LAT_OBS_current);
 				if(_QMC_no_sign) //separate output for signless averages 
 				{
@@ -389,17 +476,32 @@ int main(int argc, char ** argv)
 				if(count_bins>0)
 				{
 					char filename[1024];
-					sprintf(filename, "qmc_cumulative_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization
+					sprintf(filename, "qmc_cumulative_averages", count_bins+1);//so that 0-th bin is always spent on thermalization
 					QMC_bindata.data_processing_output(filename);
 					if(_QMC_no_sign)
 					{
 						char filename[1024];
-						sprintf(filename, "qmc_cumulative_signless_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization
+						sprintf(filename, "qmc_cumulative_signless_averages", count_bins+1);//so that 0-th bin is always spent on thermalization
 						QMC_bindata_signless.data_processing_output(filename, sign_processing::signless);
 					}
 				}
+
+				// // Update runtime tracking statistics
+				// double bin_time = (std::clock() - bin_start_time) / (double)CLOCKS_PER_SEC;
+				// total_bin_time += bin_time;
+				// completed_bins++;
+				
+				// if(_QMC_max_runtime > 0)
+				// {
+				// 	fprintf(general_log, "Bin %d completed in %.2f s (average: %.2f s)\n", 
+				// 		count_bins+1, bin_time, total_bin_time/completed_bins);
+				// 	fflush(general_log);
+				// }
 			}
 		
+			if(_QMC_import_configurations)
+				fclose(import_configurations);
+
 			QMC_bindata.data_processing_output("QMC_data_output");
 			if(_QMC_no_sign)
 			{

@@ -9,6 +9,7 @@ nohup   $SUPERLATTICE_PATH/build/bin/superlat	-test_geometry							\
 						-hoppings_input  ./hoppings.txt					\
 						-observablesNt  64						\
 						-observablesBeta 4.0						\
+						-QMC_openmp 4							\
 						-QMC 10								\
 						-QMC_Nsweeps 10							\
 						-QMC_Nsweeps_therm 100						\

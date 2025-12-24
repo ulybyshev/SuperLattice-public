@@ -6,14 +6,18 @@
 #include "AN_CONT/general_parameters.h"
 
 
-//model of conductivity as a set of delta functions - these parameters are taken from the input file
-extern int N_SP_delta_functions_omega;//number of delta functions in the model
-extern double omega_int_limit_SP;//numerical limit for the spectral function
+//model of conductivity as a set of delta functions 
 class SP_model_delta_functions
 {
 public:
+	kernel_table* GK_kernel_ptr;
 	int number_parameters=2* N_SP_delta_functions_omega;//maximal possible number of parameters
 	int number_varying_parameters=2* N_SP_delta_functions_omega; //even indexes - positions of delta functions, odd - coefficients in fron of them
+
+	//for the updates (to return to old values)
+	int index_updated_parameter;
+	double stored_parameter_value;
+	/////////
 
 	int* indexes_varying_parameters;
 	double* min_values;
@@ -34,6 +38,11 @@ public:
     
     void update_variable(int index_for_update, unsigned int thread_rnd_seed, double width_proposal);//updates one variable, index=0...number_varying_parameters-1; 
     //thread_rnd_seen is for random number generator, width_proposal - with width of proposal distribution 
+	//saves old varuable and its index in old_parameter_value and index_updated_parameter
+	void update_current_correlator(double* current_correlator);
+
+	//restores old varuable from old_parameter_value and index_updated_parameter (if  index_for_update==-1)
+	void return_back_variable(int index_for_update=-1);
 
     double control_sum_rule();//controls sum rule
 

@@ -33,11 +33,13 @@
 
 
 
+\section*{Introduction}
+\addcontentsline{toc}{section}{\hspace{1.5em}Introduction} % optional manual control
 
-\section{Introduction}
+
 The aim of this code is to provide a convenient framework for running QMC simulations of any quantum system described by a general combination of two-fermion (tight-binding) terms and four-fermion interaction terms, with the possibility of subsequent inclusion of dynamical bosonic fields (e.g., gauge fields or phonons). Human-readable text input files specify the system’s geometry as well as hoppings and interactions. Geometry of the system can be irregular and not possess any translational or rotational symmetry, albeit translational symmetry can be taken into account in the input files to simplify them and improve their readability. Separate files define both equal-time observables and time-displaced correlators. Observables can be also specified as general expressions in terms of fermionic creation and annihilation operators, using the internally implemented algebra of these operators overloading all necessary arithmetics.
 
-An additional advantage is that the input format closely resembles the one used by DFT codes, such as wannier90, for the output representing band-structure information. As a result, information about the system can be transferred efficiently between DFT and QMC codes via a simple and straightforward transformations of the data between two closely related formats.
+An additional advantage is that the input format closely resembles the one used by codes such as wannier90, for the output representing band-structure information. As a result, information about the system can be transferred efficiently between DFT and QMC codes via a simple and straightforward transformations of the data between two closely related formats.
 
 The current version of this documentation includes:
 \begin{itemize}
@@ -49,6 +51,10 @@ The current version of this documentation includes:
 \item the most common options for running a QMC simulation,
 \item brief description of the output files and an example of postprocessing.
 \end{itemize}
+
+
+\tableofcontents
+\newpage
 
 
 \section{Description of Hamiltonian}
@@ -395,7 +401,7 @@ Any number of observables of different types can be computed in a single QMC run
 \label{subsec:sp_obs}
 These correlation functions are defined as 
 \begin{equation}
-G_{E}(\vec k, [\mu_1, \sigma_1, \tau],  [\mu_2, \sigma_2, 0])=\frac {1}{N_{cells}}\langle \sum_{\vec R_1, \vec R_0} e^{-i \vec k \vec R_1} \hat a^\dag_{\vec R_0, \mu_2, \sigma_2} (0) \hat a_{\vec R_0 + \vec R_1, \mu_1, \sigma_1} (\tau)   \rangle
+G_{E}(\vec k, [\mu_1, \sigma_1, 0],  [\mu_2, \sigma_2, \tau])=\frac {1}{N_{cells}}\langle \sum_{\vec R_1, \vec R_0} e^{-i \vec k \vec R_1} \hat a_{\vec R_0 + \vec R_1, \mu_1, \sigma_1} (0) \hat a^\dag_{\vec R_0, \mu_2, \sigma_2} (\tau)   \rangle
 \end{equation}
 for a specific point $\vec k$ in momentum space. $N_{cells}$ is the number of unit cells in the lattice. Vacant cites are automatically excluded from the sum, adatoms are not included in it. 
 By default, all points in the Brillouin zone (BZ) are explored. However, in order to save time and memory, especially on large lattices, one can limit the number of points in BZ by providing \texttt{-observables\_k\_values} option and a text file with a list of k points which are needed. File format for this list is described in table \ref{tb:k_points}. 
@@ -701,6 +707,7 @@ Option & Parameter & Description \\
 \texttt{-QMC\_potentialsC2}   &    PathToFolder/potentials1FileName      & input file for interactions for continuous auxiliary fields using multi-dimensional Gaussian integral   \\
 \texttt{-QMC\_potentialsC1}   &    PathToFolder/potentials2FileName       & input file for interactions for continuous auxiliary fields coupled to operator squares   \\
 \texttt{-QMC\_potentialsD}     &    PathToFolder/potentials3FileName       &  input file for interactions for discrete auxiliary fields coupled to operator squares \\
+\texttt{-QMC\_openmp}        &      integer number     &  number of openMP threads used for parallelization \\
 \hline
 \hline
 
@@ -715,7 +722,7 @@ In general, one should provide at least \texttt{-logs}   \texttt{-geometry}  and
 \textbf{IMPORTANT NOTE:} For better performance, number of Euclidean time slices should be ideally equal to $N_t=p 2^k$, where $k$ is as large as possible. Optimal performance is reached when $N_t=2^k$. 
 
 
-\subsection{Postprocessing}
+\subsection{Postprocessing: statistical averaging}
 
 As a result of QMC calculations, the program generates files containing the average values of observables for each bin. These are the \texttt{qmc\_bin\_averagesX...} files, where $X$ denotes the bin index. The 0th bin is always reserved for thermalization. The \texttt{qmc\_cumulative\_averagesX...} files contain cumulative averages over the first $X$ bins. Averages for each observable are stored in separate files. Names of files for different classes of observables are listed in Table~\ref{tb:filenames_obs}.
 
@@ -747,8 +754,115 @@ Filename & Type of observable \\
 Postprocessing includes averaging over bins from all QMC runs and performing analytical continuation for time-displaced observables. The example folder  contains two Python routines for averaging bin data of general two-particle correlators. The results of this averaging are placed in the corresponding \texttt{QMC\_processing} folders in a format ready for further analytical continuation. Parameters for the analytical continuation are specified in the \texttt{parameters\_an\_cont.txt} file. Meaning of these parameters can be found in \texttt{src/main\_an\_cont.cpp}. The Python processing routines also create launch scripts for the analytical continuation program in each processing folder; however, they do not execute the analytical continuation automatically — this must be done by the user.
 
 
+\subsection{Postprocessing: analytical continuation}
 
+Analytical continuation routine is compiled in a separate executable (\texttt{/build/bin/an\_cont}). While launching it, the following parameters should be provided: 
+\begin{itemize}
+\setlength\itemsep{0.2em}
+\renewcommand\labelitemi{--}
+\item file name of the parameters file;
+\item directory where to place logs and results;
+\item input file of the Euclidean correlator;
+\item optional 4th parameter: filename of the correlaotr to be subtracted from the original one (if one is interested e.g. in the difference between two spectral functions).
+\end{itemize}
 
+File format for the correlator: 3 columns, first column is index, which is ignored at input, the second is correlator itself and the third one is its error. 
+
+Parameter file should have the format shown in the listing \ref{lst:parameters_an_cont}.
+
+\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={File format for the parameters for analytical continuation.},label={lst:parameters_an_cont}]
+flag_symmetrization
+1
+flag_ignore_zero
+0
+beta
+20.0
+Nt_intervals_full
+256
+model_index
+10
+N_streams_cond
+20
+cond_temperature_start
+0.0001
+N_cond_temperature
+25
+cond_temperature_factor
+2.0
+thermalization_length
+200
+analysis_interval
+50
+tempering_interval
+10
+total_statistics_per_stream
+250
+N_display_omega_points
+500
+omega_max_display
+5.0
+factor_multiplication_current
+1.0
+number_of_delta_functions
+100
+omega_int_limit_SP
+10.0
+force_sum_rule
+1
+error_tolerance
+0.3
+flag_only_positive_conductivity
+1
+\end{lstlisting}
+\end{minipage}
+
+Meaning of all parameters:
+\begin{itemize}
+\setlength\itemsep{0.2em}
+\renewcommand\labelitemi{--}
+\item  \texttt{flag\_symmetrization} - symmetrization of the Euclidean time correlator around $\beta/2$ point in case if particle-hole symmetry is present;
+\item   \texttt{flag\_ignore\_zero} - first (zero Eulicdean time) point of the correlator is ignored;
+\item  \texttt{beta} - inverse temperature in the same units as in QMC runs;
+\item  \texttt{Nt\_intervals\_full} - number of Euclidean time intervals;
+\item  \texttt{model\_index} - model used for the spectral function, including the kernel for analytical continuation, Model "0" means particle-hole symmetrical kernel,e.g. the one for the electric conductivity; Model "10" is used for single particle spectral functions;
+\item  \texttt{N\_streams\_cond} - number of independent streams used in Monte Carlo process in stochastic analytical continuation. For better performance, it should be proportional to  \texttt{\_OPENMP\_THREADS\_AN\_CONT} constant in \texttt{/src/main\_an\_cont.cpp} file, which defined the number of openMP threads in analytical continuation. 
+\item  \texttt{cond\_temperature\_start} - starting temperature for the stochastic analytical continuation: it should be lowered if the QMC data precision is improved; 
+\item  \texttt{cond\_temperature\_factor} - factor for the temperature decrease (next temperature point is \texttt{cond\_temperature\_factor} times smaller than the previous one;
+\item  \texttt{thermalization\_length} - number of Monte Carlo updates skipped for the thermalization;
+\item  \texttt{analysis\_interval} - number of updates skipped between each technical report about the status of Monte Carlo process;
+\item  \texttt{total\_statistics\_per\_stream} - number of Monte Carlo updates in each stream;
+\item  \texttt{N\_display\_omega\_points} - number of frequency points to display;
+\item  \texttt{omega\_max\_display} - interval of frequencies to display in the produced spectral functions;
+\item  \texttt{factor\_multiplication\_current} - initial Euclidean time correlator can be multiplied by this factor before analytical continuation;
+\item  \texttt{number\_of\_delta\_functions} - number of delta functions in the spectral function;
+\item  \texttt{omega\_int\_limit\_SP} - estimate for the width of the spectral function (used to speedup the calculations, doesn't influence the final result);
+\item  \texttt{force\_sum\_rule} - should the sum be enforced (only valid for the model for single-particle spectral functions);
+\item  \texttt{error\_tolerance} - all Euclidean correlator points with the relative error larger than this parameter, will be ignored; 
+\item  \texttt{flag\_only\_positive\_conductivity} - forces conductivity to be positive, doesn't influence single-particle spectral function. 
+\end{itemize}
+
+Four main regimes of usage: 
+
+\begin{itemize}
+\setlength\itemsep{0.2em}
+\renewcommand\labelitemi{--}
+\item  Particle-hole symmetrical case, single-particle spectral functions, even number of sites in unit cell: \texttt{flag\_symmetrization} should be "1", \texttt{flag\_ignore\_zero} also "1";
+ \item  Particle-hole symmetrical case, single-particle spectral functions, odd number of sites in unit cell: \texttt{flag\_symmetrization} should be "0", \texttt{flag\_ignore\_zero} also "0";
+  \item No particle-hole symmetry, single-particle spectral functions: \texttt{flag\_symmetrization} should be "0", \texttt{flag\_ignore\_zero} also "0";
+  \item  Two-particle (electron-hole) spectral functions: \texttt{flag\_symmetrization} should be "1", \texttt{flag\_ignore\_zero} should be "0" or "1" depending on whether the zero time displacement point is computed; 
+\end{itemize}
+
+Resulting spectral functions are computed 
+\begin{itemize}
+\setlength\itemsep{0.2em}
+\renewcommand\labelitemi{--}
+\item \texttt{averaged\_analytical\_cont\_spectral\_func\_peak\_2nd\_der.txt} - final spectral function after detection of the transition to "ordered" state in stochastic analytical continuation; 
+\item  \texttt{averaged\_analytical\_cont\_spectral\_func\_sigmaX\_threshold.txt} - spectral function at temperatures corresponding to all initial Euclidean time correlator fitted up to $X\sigma$. 
+\end{itemize}
+
+If these functions are not produced, it means that most likely the interval of temperatures is wrong and the plateau in actions at lower temperatures (see 
+\texttt{final\_actions.txt} file produced by the analytical continuation routine) is not reached. 
 \end{document}
 
 

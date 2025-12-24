@@ -585,6 +585,80 @@ bool check_inverse_normal_order(operator_product* input_product)
     return true;
 }
 
+//this function already assumes that the opertor is in inverse normal order
+//returns 1 if both creation and annihilation operators are sorted in ascending order, and there are no repetitions leading to zero operator product
+//return 0 if repetitions are discovered 
+//return -1 if no repetitions are dectedm but order is not ascending
+int check_ascending(operator_product* input_product)
+{
+    int number_creation_operators=0, number_annihilation_operators=0;
+
+    if(input_product->number_operators<3)
+        return 1;
+    
+    for(int operator_count=0; operator_count<input_product->number_operators-1;operator_count++)
+    {   
+         if(input_product->list_operators[operator_count+1].flag_conjugate)
+                number_creation_operators++;
+    }
+    number_annihilation_operators=input_product->number_operators-1-number_creation_operators;
+
+    for (int delta_index=0; delta_index<2; delta_index++)
+    {
+        int shift, limit;
+        if(delta_index==0)
+        {
+            limit=number_annihilation_operators;
+            shift=0;
+        }
+        else
+        {
+            limit=number_creation_operators;
+            shift=number_annihilation_operators;            
+        }
+    for(int operator_count=shift; operator_count< shift + limit-1;operator_count++)
+    {  
+        if(input_product->list_operators[operator_count+1]==input_product->list_operators[operator_count+2])
+        {
+           return 0;
+        }
+
+        //defining conditions for permutation
+        bool flag_permute=false;
+        if(!(input_product->list_operators[operator_count+1].spin) && input_product->list_operators[operator_count+2].spin)
+            flag_permute=true;
+        else if(input_product->list_operators[operator_count+1].spin==input_product->list_operators[operator_count+2].spin 
+                && input_product->list_operators[operator_count+1].index_site>input_product->list_operators[operator_count+2].index_site)
+                flag_permute=true;
+        
+        if(flag_permute)
+        {
+            return -1;
+        }
+    }
+    }
+    return 1;
+}
+
+
+//same for the whole general_operator
+int check_ascending(general_operator* input_operator)
+{
+    for(unsigned long long int count_term=0; count_term<input_operator->number_terms; count_term++)
+    {
+        int current_res= check_ascending(&(input_operator->list_terms[count_term]));
+        if( current_res==-1 ) 
+            return -1;
+        else if( current_res==0 )
+            return 0;
+    }
+    return 1;
+}
+
+ 
+
+
+
 bool sort_ascending(operator_product* input_product)
 {
     int number_creation_operators=0, number_annihilation_operators=0;
@@ -838,6 +912,27 @@ general_operator elementary_commutation(operator_product* input_product, bool* f
 general_operator inverse_normal_ordering(general_operator* input_operator, int stage_number)
 {
     general_operator result(0.0);
+   if(stage_number==0)//quick check that the operator is already ordered 
+    {
+        bool already_sorted=true;
+        for(unsigned long long int count_term=0; count_term<input_operator->number_terms; count_term++)
+        {
+            if(check_inverse_normal_order(&(input_operator->list_terms[count_term])) )
+            {
+                if(check_ascending(&(input_operator->list_terms[count_term]))!=1)
+                    already_sorted=false;
+            }
+            else
+            {
+                already_sorted=false;
+            }   
+        }
+        if(already_sorted)
+        {
+            return remove_repeated_products(input_operator);
+        }
+    }
+    
     for(unsigned long long int count_term=0; count_term<input_operator->number_terms; count_term++)
     {
         if(check_inverse_normal_order(&(input_operator->list_terms[count_term])))
@@ -1029,7 +1124,68 @@ general_operator inverse_normal_ordering_2op(general_operator* input_operatorS, 
 //TODO optimization by switching to predefined arrays from + operator
 general_operator remove_non_equal_terms(general_operator* input_operator, bool flag_spins_separated)
 {
+    //quick check that operator already includes only terms with equal number of creation and annihilation operators
+    bool flag_no_changes=true;
+{
+    for(unsigned long long int count_term=0; count_term<input_operator->number_terms; count_term++)
+    {
+        if((input_operator->list_terms[count_term].number_operators-1)%2!=0)
+        {
+            flag_no_changes=false;break;
+        }
+
+        if(input_operator->list_terms[count_term].number_operators-1==0)
+        {
+            flag_no_changes=false;
+            break;
+        }
+
+        if(fabs(input_operator->list_terms[count_term].constant_factor)<_TOLERANCE_ZERO_HOPPING)
+           flag_no_changes=false;
+
+        int count_plus_up=0, count_plus_down=0;
+        int count_minus_up=0, count_minus_down=0;
+        for(int operator_count=0; operator_count<input_operator->list_terms[count_term].number_operators-1;operator_count++)
+        {
+            if(input_operator->list_terms[count_term].list_operators[operator_count+1].flag_conjugate)
+            {
+                if(input_operator->list_terms[count_term].list_operators[operator_count+1].spin)
+                    count_plus_up++;
+                else
+                    count_plus_down++;
+            }
+            else
+            {
+                if(input_operator->list_terms[count_term].list_operators[operator_count+1].spin)
+                    count_minus_up++;
+                else
+                    count_minus_down++;
+            }
+        }
+        if(flag_spins_separated && ( count_plus_up!=count_minus_up || count_plus_down!=count_minus_down ) )
+        {
+            flag_no_changes=false;
+            break;
+        }
+        else
+        {
+            if( (count_plus_up+count_plus_down)!=(count_minus_up+count_minus_down) )
+            {
+                flag_no_changes=false;
+                break;
+            }
+        }
+    }
+}//end of quick check 
+
     general_operator result(0.0);
+
+    if(flag_no_changes)
+    {
+        result=* input_operator;
+        return result;
+    }
+
     complex general_constant(0.0,0.0);
     bool flag_initiated=false;
     for(unsigned long long int count_term=0; count_term<input_operator->number_terms; count_term++)

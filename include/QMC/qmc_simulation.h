@@ -63,6 +63,7 @@ void set_update_type(T value)
 {
 	update_value=value;
 }
+FILE* file_for_import=NULL;//source for import of configurations (==NULL if no import)
 
 qmc_simulation(int N_sweeps_in, qmc_lattice_base* LAT_QMC_in);
 
