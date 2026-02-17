@@ -756,14 +756,15 @@ Postprocessing includes averaging over bins from all QMC runs and performing ana
 
 \subsection{Postprocessing: analytical continuation}
 
-Analytical continuation routine is compiled in a separate executable (\texttt{/build/bin/an\_cont}). While launching it, the following parameters should be provided: 
+Analytical continuation routine is compiled in a separate executable (\texttt{/build/bin/an\_cont}). While launching it, the following command line options must/can be provided: 
 \begin{itemize}
 \setlength\itemsep{0.2em}
 \renewcommand\labelitemi{--}
-\item file name of the parameters file;
-\item directory where to place logs and results;
-\item input file of the Euclidean correlator;
-\item optional 4th parameter: filename of the correlaotr to be subtracted from the original one (if one is interested e.g. in the difference between two spectral functions).
+\item \texttt{-AC\_parameters}  - mandatory: file name of the parameters file;
+\item \texttt{-logs}  - mandatory: directory where to place logs and results;
+\item \texttt{-AC\_input\_corr}  - mandatory:  input file of the Euclidean correlator;
+\item \texttt{-AC\_subtract\_corr} - optional: filename of the correlaotr to be subtracted from the original one (if one is interested e.g. in the difference between two spectral functions).
+\item \texttt{-AC\_checkpoint} - optional: checkpoint file to start from already thermalized spectral functions (checkpoint files are automatically created in run, and with this option can be used to restart the calculation).
 \end{itemize}
 
 File format for the correlator: 3 columns, first column is index, which is ignored at input, the second is correlator itself and the third one is its error. 
@@ -847,10 +848,10 @@ Four main regimes of usage:
 \begin{itemize}
 \setlength\itemsep{0.2em}
 \renewcommand\labelitemi{--}
-\item  Particle-hole symmetrical case, single-particle spectral functions, even number of sites in unit cell: \texttt{flag\_symmetrization} should be "1", \texttt{flag\_ignore\_zero} also "1";
- \item  Particle-hole symmetrical case, single-particle spectral functions, odd number of sites in unit cell: \texttt{flag\_symmetrization} should be "0", \texttt{flag\_ignore\_zero} also "0";
-  \item No particle-hole symmetry, single-particle spectral functions: \texttt{flag\_symmetrization} should be "0", \texttt{flag\_ignore\_zero} also "0";
-  \item  Two-particle (electron-hole) spectral functions: \texttt{flag\_symmetrization} should be "1", \texttt{flag\_ignore\_zero} should be "0" or "1" depending on whether the zero time displacement point is computed; 
+\item  Particle-hole symmetrical case, single-particle spectral functions, even number of sites in unit cell: \texttt{flag\_symmetrization} should be "1", then if the correlator is averaged across the sublattices - \texttt{flag\_ignore\_zero} = "0", and \texttt{force\_sum\_rule} ="1", if correlator is not averaged across sublattices - \texttt{flag\_ignore\_zero} = "1", and \texttt{force\_sum\_rule} ="0" ;
+ \item  Particle-hole symmetrical case, single-particle spectral functions, odd number of sites in unit cell: \texttt{flag\_symmetrization} should be "0", \texttt{flag\_ignore\_zero} also "0", and \texttt{force\_sum\_rule} should be "0";
+  \item No particle-hole symmetry, single-particle spectral functions: \texttt{flag\_symmetrization} should be "0", \texttt{flag\_ignore\_zero} also "0", and \texttt{force\_sum\_rule} should be "0";
+  \item  Two-particle (electron-hole) spectral functions: \texttt{flag\_symmetrization} should be "1", \texttt{flag\_ignore\_zero} should be "0" or "1" depending on whether the zero time displacement point is computed, \texttt{force\_sum\_rule} should be "0"; 
 \end{itemize}
 
 Resulting spectral functions are computed 

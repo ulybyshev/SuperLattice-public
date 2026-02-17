@@ -50,6 +50,9 @@ public:
 	void print(FILE* current_log_file, double* current_correlator=NULL);
 	void print_string(FILE* current_log_file, double* current_correlator=NULL);
 
+	void save_for_restart(FILE* file_to_save);
+	void restore_from_storage(FILE* file_to_restore);
+
 };
 
 
@@ -100,6 +103,9 @@ public:
 	double* limit;//array with N_intervlas+1 elements contaning the norders of intervals
 	double** J1;//two-dim arrray (Euclidean time and interval) with integrals
 	void compute_J1();//filling the J1 array
+
+	void save_for_restart(FILE* file_to_save);
+	void restore_from_storage(FILE* file_to_restore);
 };
 
 
@@ -150,6 +156,9 @@ public:
 	double** J1;//two-dim arrray (Euclidean time and interval) with integrals
 	double** J2;//two-dim arrray (Euclidean time and interval) with integrals
 	void compute_J();//filling the J1 array
+
+	void save_for_restart(FILE* file_to_save);
+	void restore_from_storage(FILE* file_to_restore);
 
 };
 
@@ -203,6 +212,9 @@ public:
 	double** J1;//two-dim arrray (Euclidean time and interval) with integrals
 	double** J2;//two-dim arrray (Euclidean time and interval) with integrals
 	void compute_J();//filling the J1 array
+
+	void save_for_restart(FILE* file_to_save);
+	void restore_from_storage(FILE* file_to_restore);
 
 };
 

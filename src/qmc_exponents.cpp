@@ -150,7 +150,7 @@ complex individual_exponent<field_type>::R_det(complex_square_dense_matrix* GF, 
 
 		complex denom=Phi[m2]*Psi[m1]-(1.0+Phi[m1])*(1.0+Psi[m2]);
 		
-		number_parallel_threads_local=preferrable_number_threads_linalg(GF->size, GF->size); //not beneficial to have it parallelized for size 64
+		number_parallel_threads_local=preferrable_number_threads_linalg(GF->size, 2LL*GF->size); //not beneficial to have it parallelized for size 64
 		parallel_for(GF->size, number_parallel_threads_local, [&](int p) {		
 			complex el1=(GF->get_element (p, m2)*Psi[m1]-GF->get_element (p, m1)*(1.0+Psi[m2]))/denom;
 			complex el2=(GF->get_element (p, m2)*(1.0+Phi[m1])-GF->get_element (p, m1)*Phi[m2])/(-denom);
@@ -198,15 +198,22 @@ complex individual_exponent<field_type>::R_det(complex_square_dense_matrix* GF, 
 
 		//attempt to further increase the performance was made through reduction of set-get_element calls and serialization of the iner loop
 		complex denom=1.0/(1.0+X[m1]);
-		number_parallel_threads_local=preferrable_number_threads_linalg(GF->size, GF->size);//not beneficial to have it parallelized for size 64
+		number_parallel_threads_local=preferrable_number_threads_linalg(GF->size,2LL* GF->size);//not beneficial to have it parallelized for size 64
 		parallel_for(GF->size, number_parallel_threads_local, [&](int p) {		
 			complex current_el=GF->get_element (p, m1)*denom;
 			GF->set_element(p,m1,current_el);
+	
+			
+			int index_joint=2*(p*GF->size);
 			#pragma omp simd
 			for(int q=0; q<GF->size;q++)
 			{
-				GF->update_element_minus( p , q ,current_el*X[q]);
+					complex update=current_el*X[q];
+				 	GF->element[index_joint]-=update.re;
+					GF->element[index_joint+1]-=update.im;
+					index_joint+=2;
 			}
+					
 			GF->update_element_plus( p , m1 ,current_el*X[m1]);
 		});
 

@@ -38,7 +38,7 @@ Folder [`./examples/example_lattice `](./examples/example_lattice ) contains exa
 
 ## Third-party libraries
 
-The code needs BLAS, [GNU GSL](https://www.gnu.org/software/gsl/) and multithreaded [SuperLU](https://github.com/xiaoyeli/superlu_mt) libraries. For conveninence, archives with appropriate versions of those libraries are added in the [`./lib`](./lib) folder, and compilation of the libraries is added in `configure.sh` script. 
+The code needs BLAS, LAPACK, [GNU GSL](https://www.gnu.org/software/gsl/) and multithreaded [SuperLU](https://github.com/xiaoyeli/superlu_mt) libraries. For conveninence, archives with appropriate versions of those libraries are added in the [`./lib`](./lib) folder, and compilation of the libraries is added in `configure.sh` script. 
 
 
 ## Installation
@@ -51,7 +51,7 @@ The code needs BLAS, [GNU GSL](https://www.gnu.org/software/gsl/) and multithrea
 
    This shows all available options.
 
-   For a first-time installation, run the configuration script with the `-c` option to compile libraries, and either `-l` or `-u` depending on whether you want to use the included BLAS or a user-provided BLAS.
+   For a first-time installation, run the configuration script with the `-c` option to compile libraries, and either `-l` or `-u` depending on whether you want to use the included BLAS and LAPACK libraries or a user-provided BLAS/LAPACK.
 
    **Important:** Default arguments are set for macOS with Apple Silicon. For Linux systems, update compiler names (see the description of options of `configure.sh` file) and add the option:
 
@@ -76,15 +76,15 @@ The code needs BLAS, [GNU GSL](https://www.gnu.org/software/gsl/) and multithrea
 ### Comments
 
 * The C/C++ compiler must support the **C++20** standard.
-* The BLAS included in the repository is just a reference one. 
-  For better performance (e.g., on HPC systems), provide a link to an optimized BLAS using the `-u` option of `configure.sh`. It is always possible to unset the BLAS link by running  `configure.sh` with empty `-u "" ` option. 
+* The BLAS and LAPACK included in the repository are just a reference one. 
+  For better performance (e.g., on HPC systems), provide a link to an optimized BLAS and LAPACK implementations using the `-u` option of `configure.sh`. It is always possible to unset the BLAS/LAPACK link by running  `configure.sh` with empty `-u "" ` option. 
 
 #### Example: Linking an optimized BLAS
 
-If the BLAS link contains multiple libraries separated by spaces, wrap the entire list in quotes:
+If the BLAS/LAPACK link contains multiple libraries separated by spaces, wrap the entire list in quotes:
 
 ```
--u "-blas_link1 -blas_link2"
+-u "-blas_link1 -lapack_link2"
 ```
 
 A typical option for the Intel MKL library would be:

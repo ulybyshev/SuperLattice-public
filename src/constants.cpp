@@ -1,6 +1,7 @@
 #include "constants.h"
 //Naming convention: __DOUBLE_UNFERSCOPE_WITH_CAPITALLETTERS - for preprocessor definitions; _one_underscope_and_lowercase  - for global constants
 //real definition of global constants and default values
+bool _executable_QMC_projection=false;
 
 char _log_output_directory[1024];
 char _geometry_description_file[1024];
@@ -111,6 +112,7 @@ int _QMC_corr_skip_blocks=-1;
 int _QMC_no_sign=false;
 bool _QMC_nondiag_corr1=false;
 //double _QMC_max_runtime=-1.0;
+bool _HDF5_output=false;
 
 
 bool _flag_kinetic_theory=false;
@@ -123,3 +125,12 @@ double _potentials_rescale=1.0;
 int _fixed_number_schur_iterations=-1;
 
 bool _dry_run=false;
+
+
+bool _executable_an_cont=false;
+char _an_cont_correlator_file[1024];
+bool _an_cont_flag_substraction=false;
+char _an_cont_subtract_correlator_file[1024];
+char _an_cont_parameters_file[1024];
+bool _an_cont_flag_checkpoint=false;
+char _an_cont_checkpoint_file[1024];

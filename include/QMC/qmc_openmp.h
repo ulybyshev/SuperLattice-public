@@ -8,6 +8,9 @@
 //ratio of OpenMP parallelization overhead to one simple operation (float point multiplication + memory access)
 
 
+extern int  _N_max_solutions_in_batch; //constant which regulates how many solutions are computed simulataneously
+//by one OpenMP thread in the calculation of time-displaced green functions
+
 int preferrable_number_threads_linalg(long int size, long int N_operations=-1); //N_operation is an estimate for number of float point operation inside the loop, -1 means that it same as size*size, so its large. 
 void block_parameters_linalg(long int size, int number_threads, int thread_index, int* block_start, int* block_end);
 

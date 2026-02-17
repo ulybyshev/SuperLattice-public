@@ -91,8 +91,7 @@ void complex_square_dense_matrix::format(int size_in, int empty_par)
 
 void complex_square_dense_matrix::set_to_zero()
 {
-	for(int count_el=0; count_el<2*size*size;count_el++)
-			element[count_el]=0.0;
+	std::memset(element, 0, 2*size*size*sizeof(double));
 }
 
 
@@ -319,6 +318,32 @@ complex complex_square_dense_matrix::log_determinant()
 
 complex complex_square_dense_matrix::determinant()
 {
+
+
+    std::vector<int> ipiv(size);
+    int info;
+
+    zgetrf_(&size, &size,   element, &size,  ipiv.data(),  &info);
+	std::complex<double>* A = reinterpret_cast<std::complex<double>*>(element);
+
+	std::complex<double> det = 1.0;
+
+	for (int i = 0; i < size; ++i)
+    	det *= A[i*size + i];
+
+	int swaps = 0;
+	for (int i = 0; i < size; ++i)
+    	if (ipiv[i] != i+1) swaps++;
+
+	if (swaps % 2)
+    	det = -det;
+
+	return complex(det.real(),det.imag());
+
+/*
+
+		//old version based on GNU GSL own implementation 
+
 	gsl_matrix_complex* DD;
 	gsl_permutation* p_m;
 	int* signes;
@@ -345,6 +370,8 @@ complex complex_square_dense_matrix::determinant()
 	free(signes);
 	gsl_permutation_free(p_m);
 	return det;
+*/
+
 }
 
 void matrix_copy(complex_square_dense_matrix* dest, complex_square_dense_matrix* source)
@@ -439,6 +466,71 @@ void  matrix_mult_matrix  (complex_square_dense_matrix* C, complex_square_dense_
 	//calls optimised BLAS if this optimised blas (e.g. MKL) is linked before gslcblas
       cblas_zgemm(  CblasRowMajor,   CblasNoTrans,  CblasNoTrans, A->size,A->size,A->size, alpha_arr, A->element,A->size, B->element,A->size , beta_arr, C->element, A->size);
 
+}
+
+
+
+//C=A*B
+//C should be different from both A and B
+void  matrix_mult_matrix_openmp  (complex_square_dense_matrix* C, complex_square_dense_matrix* A,complex_square_dense_matrix* B)
+{//TODO rewrite for general case, when block division is done for any matrix size optimally
+#ifdef __OPENMP_USAGE
+    double alpha_arr[2];
+    double beta_arr[2];
+	double beta0_arr[2];
+
+    alpha_arr[0]=1.0;
+    alpha_arr[1]=0.0;
+
+    beta_arr[0]=1.0;
+    beta_arr[1]=0.0;
+
+	beta0_arr[0]=0.0;
+    beta0_arr[1]=0.0;
+
+
+	bool flag_success=false;
+	int number_threads_local=1;
+	int number_threads_local_old=1;
+	int KB=1;
+	int MB=C->size/KB;
+	while (!flag_success && _QMC_openmp_threads!=1 && KB<C->size/2)
+	{
+		KB*=2;
+		if(C->size%KB!=0)
+			break;
+
+		MB=C->size/KB;
+		number_threads_local= preferrable_number_threads_linalg( 1LL*KB*KB, 4LL*MB*MB*MB);
+		if(number_threads_local==_QMC_openmp_threads)
+			flag_success=true;
+		else if(number_threads_local<=number_threads_local_old)
+			flag_success=true;
+
+		number_threads_local_old=number_threads_local;
+	}
+	
+
+	if(number_threads_local==1)
+		 matrix_mult_matrix  (C, A,B,1.0);
+	else
+	{
+		#pragma omp parallel for num_threads(number_threads_local) schedule(guided)	
+		for (int c = 0; c < KB*KB; c++) 
+		{
+        	int i=c/KB;
+			int j=c%KB;
+	
+			for(int k=0; k<KB; k++)
+			{
+				//calls optimised BLAS if this optimised blas (e.g. MKL) is linked before gslcblas
+     		 	cblas_zgemm(  CblasRowMajor,   CblasNoTrans,  CblasNoTrans, MB,  MB, MB, alpha_arr, A->element + 2*(i*MB *  A->size + k*MB ), A->size, B->element + 2*(k*MB *  B->size + j*MB ) ,B->size , k==0 ? beta0_arr : beta_arr, C->element + 2*(i*MB *  C->size + j*MB ), C->size);
+			}
+    	}
+	}
+#else
+	 matrix_mult_matrix  (C, A,B,1.0);
+#endif	 
 }
 
 
@@ -721,8 +813,7 @@ void complex_square_dense_matrix_float::format(int size_in, int empty_par)
 
 void complex_square_dense_matrix_float::set_to_zero()
 {
-	for(int count_el=0; count_el<2*size*size;count_el++)
-			element[count_el]=0.0;
+	std::memset(element, 0, 2*size*size*sizeof(float));
 }
 
 double complex_square_dense_matrix_float::largest_element()

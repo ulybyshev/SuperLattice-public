@@ -71,6 +71,7 @@ Observables·in·Tight-Binding·(TB)·Model:
 
     -observables_k_values - values of lattice momentum are selected from the provided file
 
+
 Quantum·Monte·Carlo·(QMC)·Options:
     -QMC                    - turns on QMC regime, Nbins should be provided, it uses the same Nt and beta as in the calculation of observables, 
     -QMC_import             -turns on QMC regime, but with import of configuratios instead of real updates, parameter: filename, contaning number of bins and list of file names contaning configurations for each bin
@@ -101,10 +102,17 @@ Quantum·Monte·Carlo·(QMC)·Options:
     -QMC_no_sign        - if this option is provided, both sign-full and sign-less data procesings are provided in QMC run
     -QMC_complex        - allows for auxiliary fields to be complex (optimization of the sign problem)
     -MAX_RUNTIME        - maximum runtime in seconds for QMC calculation; stops before starting a new bin if estimated to exceed this time (default: -1, no limit)
-   
+   -HDF5_output        - output of bindata in HDF5 format
    
    
    -kinetic            -switches the code to kinetic theory computations (potentials are taken from -QMC_potentialsC2)
+
+
+    analytical continuation command line parameters
+    -AC_input_corr     - input Euclidean correlator (mandatory, filename must be provided)
+    -AC_subtract_corr     -  Euclidean correlator to subtract from the input one (filename should be provided, optional)
+    -AC_parameters    - parameters file for analytical continuation (mandatory, filename must be provided)
+    -AC_checkpoint    - to start from already thermalized configurations (optoinal, filename should be provided)
 
 
  */
@@ -144,8 +152,34 @@ char* option_parameter (char** start, char** stop, const std::string& option)
 
 bool parse_cmd_line(const int& argc, char ** argv)
 {
+//common options start
+////////////////
+    if(option_exists(argv, argv+argc,"-logs"))
+    {
+	char *N_string = option_parameter(argv, argv+argc, "-logs");
+	if(!N_string) 
+	{
+    	    printf("Error in reading -logs parameter\n");
+    	    _input_error_code=-1;
+    	    return false;
+	}
+	else 
+	{
+	     sprintf(_log_output_directory,"%s",option_parameter( argv, argv+argc,"-logs"));
+	}
+    }
+    else
+    {
+    	_input_error_code=-2;
+	    return false;
+    }
+
+//common options end
+////////////////
 
 
+if(_executable_QMC_projection)
+{//_executable_QMC_projection
     if(option_exists(argv, argv+argc, "-test_geometry")) 
     {
 	_test_geometry=true;
@@ -202,29 +236,6 @@ bool parse_cmd_line(const int& argc, char ** argv)
     {
     _dispersion_output=true;
     }
-
-
-    if(option_exists(argv, argv+argc,"-logs"))
-    {
-	char *N_string = option_parameter(argv, argv+argc, "-logs");
-	if(!N_string) 
-	{
-    	    printf("Error in reading -logs parameter\n");
-    	    _input_error_code=1;
-    	    return false;
-	}
-	else 
-	{
-	     sprintf(_log_output_directory,"%s",option_parameter( argv, argv+argc,"-logs"));
-	}
-    }
-    else
-    {
-    	_input_error_code=2;
-	return false;
-    }
-
-
 
     if(option_exists(argv, argv+argc,"-geometry_input"))
     {
@@ -582,14 +593,14 @@ bool parse_cmd_line(const int& argc, char ** argv)
     {
         printf("Combined optimization of potentials and hoppings is not implemented yet\n");
             _input_error_code=101;
-        return false; 
+            return false; 
     }
  
     if(flag_p_opt && flag_p_input)
     {
         printf("Both static potentials and potentials for optimizations are defined, please choose only one option\n");
             _input_error_code=102; 
-        return false;
+            return false;
     }
     
     if(!flag_p_opt && !flag_p_input)
@@ -716,6 +727,7 @@ bool parse_cmd_line(const int& argc, char ** argv)
         {
             printf("Error in reading -observables_k_values parameter\n");
             _input_error_code=206;
+            return false;
         }   
         else 
         {
@@ -728,6 +740,7 @@ bool parse_cmd_line(const int& argc, char ** argv)
 ////////////////////////////////
 ////////////////////////////////
 ////////////////////////////////
+
 
 ////////////////////////////////
 ////////////////////////////////
@@ -905,6 +918,10 @@ bool parse_cmd_line(const int& argc, char ** argv)
 	    _QMC_nondiag_corr1=true;
     }
 
+    if(option_exists(argv, argv+argc,"-HDF5_output"))
+    {
+	   _HDF5_output=true;
+    }
 
     if(option_exists(argv, argv+argc,"-QMC_corrR"))
     {
@@ -1076,9 +1093,111 @@ bool parse_cmd_line(const int& argc, char ** argv)
         _flag_kinetic_theory=true;
     }
 
+
 ////////////////////////////////
 ////////////////////////////////
 ////////////////////////////////
+
+}//_executable_QMC_projection
+
+////////////////////////////////
+////////////////////////////////
+////////////////////////////////
+//analytical continuation
+
+if(_executable_an_cont)
+{
+  if(option_exists(argv, argv+argc,"-AC_input_corr"))
+    {
+	    char *N_string = option_parameter(argv, argv+argc, "-AC_input_corr");
+	    if(!N_string) 
+	    {
+    	    printf("Error in reading -AC_input_corr parameter\n");
+    	    _input_error_code=901;
+    	    return false;
+	    }
+    	else 
+	    {
+	         sprintf(_an_cont_correlator_file,"%s",option_parameter( argv, argv+argc,"-AC_input_corr"));
+	    }
+    }
+    else//mandatory only in analytical continuation
+    {
+    	_input_error_code=902;
+	    return false;
+    }
+
+
+  if(option_exists(argv, argv+argc,"-AC_parameters"))
+    {
+	    char *N_string = option_parameter(argv, argv+argc, "-AC_parameters");
+	    if(!N_string) 
+	    {
+    	    printf("Error in reading -AC_parameters parameter\n");
+    	    _input_error_code=903;
+    	        return false;
+	    }
+    	else 
+	    {
+	         sprintf(_an_cont_parameters_file,"%s",option_parameter( argv, argv+argc,"-AC_parameters"));
+	    }
+    }
+    else//mandatory only in analytical continuation
+    {
+    	_input_error_code=904;
+	        return false;
+    }
+
+
+  if(option_exists(argv, argv+argc,"-AC_subtract_corr"))
+    {
+	    char *N_string = option_parameter(argv, argv+argc, "-AC_subtract_corr");
+	    if(!N_string) 
+	    {
+    	    printf("Error in reading -AC_subtract_corr parameter\n");
+    	    _an_cont_flag_substraction=false;
+            _input_error_code=905;
+            return false;
+	    }
+    	else 
+	    {
+             _an_cont_flag_substraction=true;
+	         sprintf(_an_cont_subtract_correlator_file,"%s",option_parameter( argv, argv+argc,"-AC_subtract_corr"));
+	    }
+    }
+    else
+    {
+    	_an_cont_flag_substraction=false;
+    }
+
+
+  if(option_exists(argv, argv+argc,"-AC_checkpoint"))
+    {
+	    char *N_string = option_parameter(argv, argv+argc, "-AC_checkpoint");
+	    if(!N_string) 
+	    {
+    	    printf("Error in reading  -AC_checkpoint parameter\n");
+    	    _an_cont_flag_checkpoint=false;
+            _input_error_code=907;
+            return false;
+	    }
+    	else 
+	    {
+             _an_cont_flag_checkpoint=true;
+	         sprintf(_an_cont_checkpoint_file,"%s",option_parameter( argv, argv+argc,"-AC_checkpoint"));
+	    }
+    }
+    else
+    {
+    	_an_cont_flag_checkpoint=false;
+    }
+}
+//analytical continuation
+////////////////////////////////
+////////////////////////////////
+////////////////////////////////
+
+
 
 // Check for unrecognized options
 std::vector<std::string> valid_options = {
@@ -1148,13 +1267,19 @@ std::vector<std::string> valid_options = {
 "-QMC_ED_obs_ignore_zero",
 "-QMC_obs_histograms",
 "-QMC_plus_minus",
+"-QMC_p_rescale",
 "-QMC_openmp",
 "-QMC_corr_skip_blocks",
 "-QMC_no_sign",
 "-QMC_complex",
 "-dry_run",
 // "-MAX_RUNTIME",
-"-kinetic"
+"-HDF5_output", 
+"-kinetic",
+"-AC_input_corr",
+"-AC_subtract_corr",
+"-AC_parameters",
+"-AC_checkpoint"
 };
 
 for (int i = 1; i < argc; i++) {
@@ -1179,9 +1304,9 @@ return true;
 
 } 
 
-FILE* general_log_creation()
+FILE* general_log_creation(const char* general_log_file_name)
 {
-    FILE* general_log=fopen_my("general_log.txt", "w");
+    FILE* general_log=fopen_my(general_log_file_name, "w");
     if(general_log!=NULL)    
     {
 	return general_log;
@@ -1212,52 +1337,63 @@ int print_input_errors(FILE* general_log)
 {
     if(general_log!=NULL)    
     {
+       fprintf(general_log, "Some errors were detected during input:\n");
 	if(_input_error_code==3)
 	{
 	    fprintf(general_log, "Unable to read the parameter for -geometry_input option\n");
- 	    return 0;
+ 	   
 	}
 	if(_input_error_code==4)
 	{
 	    fprintf(general_log, "Absent -geometry_input option\n");
-	    return 0;
+	    
 	}
 
 	if(_input_error_code==5)
 	{
 	    fprintf(general_log, "Unable to read the parameter for -hoppings_input option\n");
-	    return 0;
+	   
 	}
 	if(_input_error_code==6)
 	{
 	    fprintf(general_log, "Absent -hoppings_input option\n");
-	    return 0;
+	   
 	}
 	if(_input_error_code==7)
 	{
 	    fprintf(general_log, "Unable to read the parameter for -e_min option\n");
-	    return 0;
+	 
 	}
 	if(_input_error_code==8)
 	{
 	    fprintf(general_log, "Unable to read the parameter for -e_max option\n");
-	    return 0;
+
 	}
 	if(_input_error_code==9)
 	{
 	    fprintf(general_log, "Unable to read the parameter for -a_min option\n");
-	    return 0;
+	 
 	}
 	if(_input_error_code==10)
 	{
 	    fprintf(general_log, "Unable to read the parameter for -a_max option\n");
-	    return 0;
+	   
 	}
 	if(_input_error_code==11)
 	{
 	    fprintf(general_log, "Unable to read the parameter for -b_opt option\n");
-	    return 0;
+	   
 	}
+    if(_input_error_code==901 || _input_error_code==902)
+    {
+	    printf("No input correlator file in analytical continuation\n");
+	  
+    }
+    if(_input_error_code==903 || _input_error_code==904)
+    {
+    	printf("No parameter file in analytical continuation\n");
+	  
+    }
 
     }
     else
@@ -1362,9 +1498,39 @@ FILE* fopen_my(char const* filename, char const* aim)
 }
 
 
-void full_filename_my(char* filename, char* full_filename)
+void full_filename_my(const char* filename, char* full_filename)
 {
     sprintf(full_filename,"%s/%s",_log_output_directory,filename);
 }
 
 
+//initialization of the program: command line parser call, input error processing, creation of general log file
+bool initialization(int argc, char ** argv, const char* general_log_file_name, FILE** general_log_file)
+{
+    bool input_success=parse_cmd_line(argc, argv);
+    if(_input_error_code<0)
+	{
+            *general_log_file=NULL;
+			print_log_errors();
+	    	return false;
+	}
+	else
+	{
+	    	*general_log_file=general_log_creation(general_log_file_name);
+	    	if(*general_log_file==NULL)
+			{
+				print_log_errors();
+	    		return false;
+			}
+    }
+    print_input_errors(*general_log_file);
+    fflush(*general_log_file);
+
+	if(!input_success) //critical error
+    {
+        fprintf(*general_log_file, "Input errors were critical, unable to proceeed\n");fflush(*general_log_file);
+		return false;
+    }
+
+    return true;
+}

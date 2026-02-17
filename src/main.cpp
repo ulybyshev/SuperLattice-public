@@ -21,27 +21,13 @@
 //return 1 - there was an error, return 0 if success
 int main(int argc, char ** argv)
 {
+	_executable_QMC_projection=true;
 	FILE* general_log;
-	bool input_success=parse_cmd_line(argc, argv);
-	if(!input_success)
+	if(!initialization(argc, argv, "general_log.txt",&general_log))
 	{
-	    print_log_errors();
-	    return 1;
-	}
-	else
-	{
-	    general_log=general_log_creation();
-	    if(general_log==NULL)
-	    return 1;
-	}
-
-	if(_input_error_code!=0)
-	{
-	    print_input_errors(general_log);
-	    fflush(general_log);
-	    if(general_log!=NULL)
+		if(general_log!=NULL)
 			fclose(general_log);
-    	return 1;
+		return 1;
 	}
 
 	print_parameters(general_log);
@@ -338,14 +324,22 @@ int main(int argc, char ** argv)
 		{
 			LAT_QMC = new qmc_lattice<double, double> (&S1, &POT_D_QMC, &POT_C1_QMC, &POT_C2_QMC, _inverse_temperature, _euclidean_time_Nt);
 		}
-
 		fprintf(general_log, "QMC lattice ready\n");fflush(general_log);
 
 		LAT_QMC->prepare_permutations();
 		fprintf(general_log, "QMC data structures ready\n");fflush(general_log);
-		
-		LAT_QMC->init_vacuum();
 
+		if(_HDF5_output)
+		{
+#ifdef   __HDF5_USAGE			
+			fprintf(general_log, "HDF5 output of bindata\n");fflush(general_log);
+#else
+			fprintf(general_log, "HDF5 library not linked: fallback to text output\n");fflush(general_log);
+			_HDF5_output=false;
+#endif
+		}
+
+		LAT_QMC->init_vacuum();
 		FILE* conf_initial=fopen_my("QMC_conf_initial.txt", "w");
 		LAT_QMC->print_configuration(conf_initial);
 		fclose(conf_initial);
@@ -378,10 +372,7 @@ int main(int argc, char ** argv)
 			qmc_observables QMC_bindata(LAT_QMC);
 			qmc_observables QMC_bindata_signless(LAT_QMC);//in case if signless processing is needed
 
-			// // Runtime tracking variables for MAX_RUNTIME feature
-			// std::clock_t qmc_start_time = std::clock();
-			// double total_bin_time = 0.0;
-			// int completed_bins = 0;
+			qmc_output_setup bin_output_setup("qmc_bin_averages", "qmc_bin_plus_averages", "qmc_bin_minus_averages", "qmc_bin_signless_averages", _HDF5_output, true, output_regime::full, &QMC_bindata);
 
 			if(!_QMC_import_configurations)
 			{
@@ -401,28 +392,8 @@ int main(int argc, char ** argv)
 
 			for(int count_bins=0; count_bins<_QMC_Nbins; count_bins++)
 			{
-				// // Check if we should stop due to MAX_RUNTIME constraint
-				// if(_QMC_max_runtime > 0 && count_bins >= 2)
-				// {
-				// 	double elapsed_time = (std::clock() - qmc_start_time) / (double)CLOCKS_PER_SEC;
-				// 	double avg_bin_time = total_bin_time / completed_bins;
-				// 	double estimated_next_bin_time = avg_bin_time;
-				// 	double estimated_total_time = elapsed_time + estimated_next_bin_time;
-					
-				// 	if(estimated_total_time > _QMC_max_runtime)
-				// 	{
-				// 		fprintf(general_log, "MAX_RUNTIME limit reached: stopping before bin %d\n", count_bins+1);
-				// 		fprintf(general_log, "Elapsed time: %.2f s, Average bin time: %.2f s\n", elapsed_time, avg_bin_time);
-				// 		fprintf(general_log, "Estimated time for next bin would exceed MAX_RUNTIME (%.2f s)\n", _QMC_max_runtime);
-				// 		fprintf(general_log, "Completed %d bins out of %d requested\n", count_bins, _QMC_Nbins);
-				// 		fflush(general_log);
-				// 		break;
-				// 	}
-				// }
-
-				// std::clock_t bin_start_time = std::clock();
 				
-				qmc_simulation QMC_bin(_QMC_Nsweeps, LAT_QMC);
+				qmc_simulation QMC_bin(_QMC_Nsweeps, LAT_QMC, &bin_output_setup);
 				if(!_QMC_import_configurations)
 				{
 					QMC_bin.set_update_type(STlocal_update_type::STlocal_basic);
@@ -448,55 +419,21 @@ int main(int argc, char ** argv)
 				{
 					QMC_bindata_signless.rebinning(QMC_bin.LAT_OBS_current,sign_processing::signless);
 				}
-				//output of current bin and running average
+
+				if(!QMC_bin.output(count_bins+1))//so that 0-th bin is always spent on thermalization	
 				{
-					char filename[1024];
-					sprintf(filename, "qmc_bin_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization				
-					QMC_bin.LAT_OBS_current->data_processing_output(filename);					
+					fprintf(general_log, "Failure of output bin %d\n",count_bins+1);fflush(general_log);
 				}
-				if(_QMC_plus_minus) //separate ouput of averages over positive and negative sign configurations
-				{
-					{
-						char filename[1024];
-						sprintf(filename, "qmc_bin_plus_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization				
-						QMC_bin.LAT_OBS_current->data_processing_output(filename,sign_processing::only_positive );					
-					}
-					{
-						char filename[1024];
-						sprintf(filename, "qmc_bin_minus_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization				
-						QMC_bin.LAT_OBS_current->data_processing_output(filename,sign_processing::only_negative);					
-					}
-				}
-				if(_QMC_no_sign) //separate output for signless averages 
-				{
-						char filename[1024];
-						sprintf(filename, "qmc_bin_signless_averages%d", count_bins+1);//so that 0-th bin is always spent on thermalization				
-						QMC_bin.LAT_OBS_current->data_processing_output(filename, sign_processing::signless);	
-				}
+				//output of running average
 				if(count_bins>0)
 				{
-					char filename[1024];
-					sprintf(filename, "qmc_cumulative_averages", count_bins+1);//so that 0-th bin is always spent on thermalization
-					QMC_bindata.data_processing_output(filename);
+					QMC_bindata.data_processing_output("qmc_cumulative_averages");
 					if(_QMC_no_sign)
 					{
-						char filename[1024];
-						sprintf(filename, "qmc_cumulative_signless_averages", count_bins+1);//so that 0-th bin is always spent on thermalization
-						QMC_bindata_signless.data_processing_output(filename, sign_processing::signless);
+						QMC_bindata_signless.data_processing_output("qmc_cumulative_signless_averages", sign_processing::signless);
 					}
 				}
-
-				// // Update runtime tracking statistics
-				// double bin_time = (std::clock() - bin_start_time) / (double)CLOCKS_PER_SEC;
-				// total_bin_time += bin_time;
-				// completed_bins++;
 				
-				// if(_QMC_max_runtime > 0)
-				// {
-				// 	fprintf(general_log, "Bin %d completed in %.2f s (average: %.2f s)\n", 
-				// 		count_bins+1, bin_time, total_bin_time/completed_bins);
-				// 	fflush(general_log);
-				// }
 			}
 		
 			if(_QMC_import_configurations)

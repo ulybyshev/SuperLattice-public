@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include "complex.h"
 #include "QMC/errors.h"
+//contains the list of parameters which are read from parameter file for analytical continuation
 
 
 extern bool flag_symmetrization;//symmetrization of the spectral function, if symmetrization is made, the kernel should reflect this too

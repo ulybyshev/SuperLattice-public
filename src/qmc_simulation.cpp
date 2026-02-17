@@ -51,7 +51,7 @@ bool contains_field(const std::vector<field_type>& vec, field_type target) {
 
 int qmc_simulation::current_id = 0;
 
-qmc_simulation::qmc_simulation(int N_sweeps_in, qmc_lattice_base* LAT_QMC_in)
+qmc_simulation::qmc_simulation(int N_sweeps_in, qmc_lattice_base* LAT_QMC_in, qmc_output_setup* current_output_setup_in)
 {
 	N_current_sweeps=N_sweeps_in;
 	LAT_QMC_current=LAT_QMC_in;
@@ -116,6 +116,15 @@ qmc_simulation::qmc_simulation(int N_sweeps_in, qmc_lattice_base* LAT_QMC_in)
 	else
 		block_corr_measuring_interval= _QMC_corr_skip_blocks+1;
 
+	current_output_setup=current_output_setup_in;
+
+	//initialization of data for stabilization
+	STAB_current = new stabilization_schur<complex_square_dense_matrix, complex_vector_dense>[LAT_QMC_current->get_number_fermionic_determinants()];
+	for(int count_det=0; count_det<LAT_QMC_current->get_number_fermionic_determinants(); count_det++)
+	{
+		STAB_current[count_det].format(LAT_QMC_current->get_fermionic_det(count_det));
+	}
+
 }
 
 
@@ -128,6 +137,8 @@ qmc_simulation::~qmc_simulation()
 		fclose(conf_file);
 	}
 	delete LAT_OBS_current;
+
+	delete[] STAB_current;
 }
 
 
@@ -192,10 +203,10 @@ double qmc_simulation::STlocal_bin(std::vector<STlocal_update_type> current_upda
 	{
 		propagators[count_det]=new complex_square_dense_matrix[LAT_QMC_current->get_fermionic_det(count_det)->Nt/2];
        	propagators[count_det][initial_times[0]].format(LAT_QMC_current->get_fermionic_det(count_det)->Nxy2);
-		schur_prepare_matrixes<complex_square_dense_matrix, complex_vector_dense>(LAT_QMC_current->get_fermionic_det(count_det), -1, 1);
+		STAB_current[count_det].schur_prepare_matrixes( -1, 1);
 		int current_times[1];
 		current_times[0]=initial_times[0];//count_block=0
-        schur_propagators0_wrapper(LAT_QMC_current->get_fermionic_det(count_det),propagators[count_det], current_times, 1);
+        STAB_current[count_det].schur_propagators0_wrapper(propagators[count_det], current_times, 1);
 
         LAT_QMC_current->get_fermionic_det(count_det)->schur_kill_matrixes(1);
         propagators_current[count_det].format(LAT_QMC_current->get_fermionic_det(count_det)->Nxy2);
@@ -372,7 +383,7 @@ double qmc_simulation::STlocal_sweep(STlocal_update_type* types_of_updates, comp
 		}
 		for(int count_det=0; count_det<LAT_QMC_current->get_number_fermionic_determinants(); count_det++)
 		{;
-		    schur_prepare_matrixes<complex_square_dense_matrix, complex_vector_dense>(LAT_QMC_current->get_fermionic_det(count_det), sector_index, init_container);
+		    STAB_current[count_det].schur_prepare_matrixes( sector_index, init_container);
 		}
 
 
@@ -382,7 +393,7 @@ double qmc_simulation::STlocal_sweep(STlocal_update_type* types_of_updates, comp
 			current_times[0]=initial_times[count_block];
    			for(int count_det=0; count_det<LAT_QMC_current->get_number_fermionic_determinants(); count_det++)
 			{;
-	       		schur_propagators0_wrapper(LAT_QMC_current->get_fermionic_det(count_det),propagators[count_det], current_times, 1);
+	       		STAB_current[count_det].schur_propagators0_wrapper(propagators[count_det], current_times, 1);
         	}
 		}
 	
@@ -452,7 +463,7 @@ double qmc_simulation::STlocal_sweep(STlocal_update_type* types_of_updates, comp
 				compute_time_displaced_GF(propagators_time_displaced_inv,  start_time, true);
 				for(int count_det=0; count_det<LAT_QMC_current->get_number_fermionic_determinants(); count_det++)
 				{
-					schur_propagators0_all(LAT_QMC_current->get_fermionic_det(count_det), propagators[count_det] );
+					STAB_current[count_det].schur_propagators0_all( propagators[count_det] );
 				}	
 			}
 			LAT_OBS_current->update_time_displaced_observables(phase_factor, start_time, propagators_time_displaced, propagators_time_displaced_inv,  propagators);
@@ -666,9 +677,9 @@ double qmc_simulation::STlocal_sweep(STlocal_update_type* types_of_updates, comp
 
 			//evolution of propagators with kinetic energy
 			for(int count_det=0; count_det<LAT_QMC_current->get_number_fermionic_determinants(); count_det++)
-			{;
-				matrix_mult_matrix( propagators_before_update[count_det], LAT_QMC_current->get_fermionic_det(count_det)->h_inv, propagators_for_update[count_det], 1.0);
-				matrix_mult_matrix( propagators_for_update[count_det],  propagators_before_update[count_det], LAT_QMC_current->get_fermionic_det(count_det)->h_matrix_dense ,1.0);
+			{
+				matrix_mult_matrix_openmp( propagators_before_update[count_det], LAT_QMC_current->get_fermionic_det(count_det)->h_inv, propagators_for_update[count_det]);
+				matrix_mult_matrix_openmp( propagators_for_update[count_det],  propagators_before_update[count_det], LAT_QMC_current->get_fermionic_det(count_det)->h_matrix_dense);
 			}
 
 
@@ -715,14 +726,12 @@ int qmc_simulation::compute_time_displaced_GF(complex_square_dense_matrix_float*
 			return 0;
 
 
-	int number_of_solutions_global=LAT_QMC_current->get_fermionic_det(count_det)->Nxy2;
+	int number_of_solutions_global=STAB_current[count_det].number_of_solutions_global;
 	
-	int number_parallel_threads_local=preferrable_number_threads_linalg(number_of_solutions_global, 
-		10*LAT_QMC_current->get_fermionic_det(count_det)->Nxy2*LAT_QMC_current->get_fermionic_det(count_det)->Nxy2*LAT_QMC_current->get_fermionic_det(count_det)->Nt);
+	int number_parallel_threads_local=STAB_current[count_det].number_parallel_threads_local;
+	
+	int regular_number_of_solutions_omp_thread=STAB_current[count_det].regular_number_of_solutions_omp_thread;
 
-	
-	int regular_number_of_solutions_omp_thread=number_of_solutions_global/number_parallel_threads_local;
-		
 	parallel_for(number_parallel_threads_local, number_parallel_threads_local, [&](int  count_omp_thread) {
 
 	int number_of_solutions_current_thread;
@@ -738,7 +747,7 @@ int qmc_simulation::compute_time_displaced_GF(complex_square_dense_matrix_float*
 
 	for(int count_batch=0; count_batch<number_of_solutions_current_thread/_N_max_solutions_in_batch+1; count_batch++)
 	{
-
+//IMPORTANT NOTE: calculation of number_of_solutions_current should be compatible with the calculation of max_number_of_solutions_in_batch in stabilization class
 	int number_of_solutions_current;
 	int first_solution_index;
 	int last_solution_index;
@@ -758,32 +767,27 @@ int qmc_simulation::compute_time_displaced_GF(complex_square_dense_matrix_float*
 	if(first_solution_index>=last_solution_index)
 		continue;
 
-	double* Phi_in_re=(double*) calloc(number_of_solutions_current*LAT_QMC_current->get_fermionic_det(count_det)->Nxyt2, sizeof(double));
-	double* Phi_in_im=(double*) calloc(number_of_solutions_current*LAT_QMC_current->get_fermionic_det(count_det)->Nxyt2, sizeof(double));
-
-	double* X_in_re=(double*) calloc(number_of_solutions_current*LAT_QMC_current->get_fermionic_det(count_det)->Nxyt2, sizeof(double));
-	double* X_in_im=(double*) calloc(number_of_solutions_current*LAT_QMC_current->get_fermionic_det(count_det)->Nxyt2, sizeof(double));
-
 	{
 
 		for(int count_solution=0; count_solution<number_of_solutions_current; count_solution++)
-		{		
-			long int index_within_vector=(2*time0+1)*LAT_QMC_current->get_fermionic_det(count_det)->Nxy2; //shift +1 in time in order to make them compatible with equal time propagators
-			index_within_vector+=count_solution+first_solution_index;
-			Phi_in_re[count_solution*LAT_QMC_current->get_fermionic_det(count_det)->Nxyt2+index_within_vector]=1.0;
+		{	
+			STAB_current[count_det].x_vectors_th[count_omp_thread][count_solution][0].set_zero();
+			
+			int index_within_vector=count_solution+first_solution_index;
+			
+			STAB_current[count_det].x_vectors_th[count_omp_thread][count_solution][0].array[(2*time0+1)].set_element(index_within_vector, complex(1.0,0.0));
+
 		}
 
 	}
 
 	if(!flag_inverse)
 	{
-		schur_solution_using_matrixes<complex_square_dense_matrix, complex_vector_dense>(
-		LAT_QMC_current->get_fermionic_det(count_det),Phi_in_re, Phi_in_im, X_in_re, X_in_im, number_of_solutions_current);
+		STAB_current[count_det].schur_solution_using_matrixes( number_of_solutions_current, count_omp_thread);
 	}
 	else
 	{
-		schur_solution_using_matrixes_Mplus<complex_square_dense_matrix, complex_vector_dense>(
-			LAT_QMC_current->get_fermionic_det(count_det),Phi_in_re, Phi_in_im, X_in_re, X_in_im, number_of_solutions_current);
+		STAB_current[count_det].schur_solution_using_matrixes_Mplus (number_of_solutions_current, count_omp_thread);
 	}
 	for(int delta_time=0; delta_time<LAT_QMC_current->get_fermionic_det(count_det)->Nt/2; delta_time++)
 	{
@@ -792,15 +796,15 @@ int qmc_simulation::compute_time_displaced_GF(complex_square_dense_matrix_float*
 
 			for(int count_solution=0; count_solution<number_of_solutions_current; count_solution++)
 			{		
-				long int index_res_within_vector=(count_solution)*LAT_QMC_current->get_fermionic_det(count_det)->Nxyt2
-												+(2*((time0+delta_time)%(LAT_QMC_current->get_fermionic_det(count_det)->Nt/2))+1)*LAT_QMC_current->get_fermionic_det(count_det)->Nxy2
-												+spatial_res_index ;
+				
+				complex solution_element=STAB_current[count_det].z_vectors_th[count_omp_thread][count_solution][0].array[(2*((time0+delta_time)%(LAT_QMC_current->get_fermionic_det(count_det)->Nt/2))+1)].get_element(spatial_res_index);
 				if(flag_inverse)
 					propagators_time_displaced[count_det][delta_time].set_element(count_solution +first_solution_index, spatial_res_index, 
-						complex(X_in_re[index_res_within_vector], -X_in_im[index_res_within_vector] )   );
+						~solution_element   );
 				else
 					propagators_time_displaced[count_det][delta_time].set_element(spatial_res_index, count_solution +first_solution_index,
-						complex(X_in_re[index_res_within_vector], X_in_im[index_res_within_vector] )   );			
+						solution_element   );			
+
 			}
 
 		}
@@ -808,18 +812,111 @@ int qmc_simulation::compute_time_displaced_GF(complex_square_dense_matrix_float*
 
 
 
-
-	free(Phi_in_re);
-	free(Phi_in_im);
-
-	free(X_in_re);
-	free(X_in_im);
 	}
 	});
 
 	}
 
 	return 1;
+}
+
+
+void qmc_simulation::set_output_properties( qmc_output_setup* current_output_setup_in)
+{
+	current_output_setup=current_output_setup_in;
+}
+
+int qmc_simulation::output_text(int count_bins)//output of processed data in text files
+{
+	//output of current bin
+				if(current_output_setup->local_output_regime!=output_regime::only_sign_less)
+				{
+					char filename[1024];
+					this->current_output_setup->get_filename(filename, sign_processing::full, count_bins);						
+					this->LAT_OBS_current->data_processing_output(filename);					
+				}
+				if(current_output_setup->local_output_regime==output_regime::full)
+				{
+				if(_QMC_plus_minus) //separate ouput of averages over positive and negative sign configurations
+				{
+					{
+						char filename[1024];
+						this->current_output_setup->get_filename(filename, sign_processing::only_positive, count_bins);								
+						this->LAT_OBS_current->data_processing_output(filename,sign_processing::only_positive );					
+					}
+					{
+						char filename[1024];
+						this->current_output_setup->get_filename(filename, sign_processing::only_negative, count_bins);						       
+						this->LAT_OBS_current->data_processing_output(filename,sign_processing::only_negative);					
+					}
+				}
+				}
+				if(_QMC_no_sign && (current_output_setup->local_output_regime==output_regime::only_sign_less || current_output_setup->local_output_regime==output_regime::full)) //separate output for signless averages 
+				{
+						char filename[1024];
+						this->current_output_setup->get_filename(filename, sign_processing::signless, count_bins);		
+						this->LAT_OBS_current->data_processing_output(filename, sign_processing::signless);	
+				}
+	return 1;
+}
+
+
+#ifdef   __HDF5_USAGE
+int qmc_simulation::output_hdf5(int bin_number)
+{
+		//output of current bin
+				if(current_output_setup->local_output_regime!=output_regime::only_sign_less)
+				{				
+					std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
+					if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->full_av_hdf5), this->current_output_setup->full_av_hdf5_groups,  bin_groups, bin_number))
+						return 0;
+					this->LAT_OBS_current->data_processing_output_hdf5( &(this->current_output_setup->full_av_hdf5), bin_groups);					
+					delete[] bin_groups;
+				}
+				if(current_output_setup->local_output_regime==output_regime::full)
+				{
+				if(_QMC_plus_minus) //separate ouput of averages over positive and negative sign configurations
+				{
+					{	
+						std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
+						if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->plus_av_hdf5), this->current_output_setup->plus_av_hdf5_groups,  bin_groups, bin_number))
+							return 0;
+						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->plus_av_hdf5), bin_groups, sign_processing::only_positive );					
+						delete[] bin_groups;
+					}
+					{	
+						std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
+						if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->minus_av_hdf5), this->current_output_setup->minus_av_hdf5_groups,  bin_groups, bin_number))
+							return 0;
+						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->minus_av_hdf5), bin_groups,sign_processing::only_negative);					
+						delete[] bin_groups;
+					}
+				}
+				}
+				if(_QMC_no_sign && (current_output_setup->local_output_regime==output_regime::only_sign_less || current_output_setup->local_output_regime==output_regime::full)) //separate output for signless averages 
+				{	
+						std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
+						if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->signless_av_hdf5), this->current_output_setup->signless_av_hdf5_groups,  bin_groups, bin_number))
+							return 0;
+						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->signless_av_hdf5), bin_groups, sign_processing::signless);	
+						delete[] bin_groups;
+				}
+	return 1;
+}
+#endif
+
+int qmc_simulation::output(int count_bins)
+{
+	if(current_output_setup==NULL)
+		return 0;
+#ifdef   __HDF5_USAGE
+	if(current_output_setup->local_hdf5_flag)
+		return output_hdf5(count_bins);
+	else
+		return output_text(count_bins);
+#else
+	return output_text(count_bins);
+#endif
 }
 
 

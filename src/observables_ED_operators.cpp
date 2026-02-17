@@ -163,31 +163,6 @@ void Wick_term::export_to_file(FILE* file_out)
 }
 
 
-complex Wick_term::return_complex_factor()
-{
-   return complex(constant_factor.re, constant_factor.im);
-}
-bool Wick_term::time_index1(int row_number)
-{
-    return time_indexes[row_number];
-}
-
-bool Wick_term::time_index2(int column_number)
-{
-    return time_indexes[det_size+column_number];
-}
-
-int Wick_term::GF_index1(int row_number)
-{
-    return GF_indexes[row_number];
-}
-
-int Wick_term::GF_index2(int column_number)
-{
-    return GF_indexes[det_size+column_number];
-}
-
-
 
 void initiate_ED_operators_observables(qmc_lattice_base* LAT_QMC, FILE* file_log, qmc_potentials_squares* pot_d, qmc_potentials_squares* pot_c1, qmc_potentials_matrix* pot_c2)
 {

@@ -7,6 +7,9 @@
 #include <cstdlib>
 #include "complex.h"
 #include "constants.h"
+#include <complex>
+#include <vector>
+#include <cstring>
 #include "QMC/qmc_openmp.h"
 #include "QMC/dense_vector.h"
 #include "QMC/GSL_vector.h"
@@ -24,13 +27,33 @@
 #define _MEMCPY_CHUNK_SIZE 2048
 #define _ALIGNMENT_BLOCK  64
 
+
+extern "C" {
+    void zgetrf_(
+        const int* m,
+        const int* n,
+        double* a,
+        const int* lda,
+        int* ipiv,
+        int* info
+    );
+}//this way no additional header is needed
+
+
+template <class field_type>
+class individual_exponent;   // forward declaration of the template
+
 class  complex_square_dense_matrix
 {
 private:
+
 	double* element;//in  row-major format:     C_{ij} = i*N +j. real and imaginary part are sequencial
+	template<typename>
+    friend class individual_exponent; //for speedup, invidiaul_exponent class has full accessto internal array of dense matrix
+
 public:
 	int size;
-	
+
 	inline int matrix_index(int i,int j) const ///i-row, j-column
 	{
 	    return 2*(i*size+j);
@@ -44,19 +67,19 @@ public:
 	void set_to_zero();
 
 /// i- row index, j- j column index
-	inline complex get_element (int i, int j) const
+	inline complex get_element (const int& i, const int& j) const noexcept
 	{
 		int index_joint=matrix_index(i,j);
 		return complex(element[index_joint], element[index_joint+1]) ;
 	}
-	inline void set_element (int i, int j, complex answ)
+	inline void set_element (const int& i, const int& j, const complex& answ) noexcept
 	{
 		int index_joint=matrix_index(i,j);
 
 		element[index_joint]=answ.re;
 		element[index_joint+1]=answ.im;
 	}
-	inline void set_element (int i, int j, double answ)
+	inline void set_element (const int& i, const int& j, const double& answ) noexcept
 	{
 		int index_joint=matrix_index(i,j);
 
@@ -64,14 +87,14 @@ public:
 		element[index_joint+1]=0.0;
 	}
 
-	inline void update_element_plus(int i, int j,complex update)
+	inline void update_element_plus(const int& i, const int& j,const complex& update) noexcept
 	{
 		int index_joint=matrix_index(i,j);
 		element[index_joint]+=update.re;
 		element[index_joint+1]+=update.im;
 	}
 
-	inline void update_element_minus(int i, int j,complex update)
+	inline void update_element_minus(const int& i,const  int& j,const complex& update) noexcept
 	{
 		int index_joint=matrix_index(i,j);
 		element[index_joint]-=update.re;
@@ -79,14 +102,14 @@ public:
 	}
 
 
-	inline void update_element_nult(int i, int j,double update)
+	inline void update_element_nult(const int& i, const int& j,const double& update) noexcept
 	{
 		int index_joint=matrix_index(i,j);
 		element[index_joint]*=update;
 		element[index_joint+1]*=update;
 	}
 
-	inline void update_element_mult(int i, int j,complex update)
+	inline void update_element_mult(const int& i, const int& j,const complex& update) noexcept
 	{
 		int index_joint=matrix_index(i,j);
 		complex res=complex(element[index_joint], element[index_joint+1])*update;
@@ -194,6 +217,9 @@ public:
 	friend void matrix_mult_complex (complex_square_dense_matrix* A, complex alpha);
 	//C should be different from both A and B
 	friend void matrix_mult_matrix  (complex_square_dense_matrix* C, complex_square_dense_matrix* A,complex_square_dense_matrix* B, double alpha);
+	//same but with openMP parallelization
+	friend void matrix_mult_matrix_openmp  (complex_square_dense_matrix* C, complex_square_dense_matrix* A,complex_square_dense_matrix* B);
+	
 	friend void matrix_mult_diag_r (complex_square_dense_matrix* C, complex_square_dense_matrix* A, complex_vector_gsl* diag);
 	friend void matrix_mult_diag_l (complex_square_dense_matrix* C,complex_vector_gsl* diag ,complex_square_dense_matrix* A );
 	friend void matrix_mult_vector (complex_square_dense_matrix* C, complex_vector_gsl* x, complex_vector_gsl* b);

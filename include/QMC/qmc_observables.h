@@ -3,11 +3,16 @@
 #include "QMC/qmc_lattice.h"
 #include "QMC/schur_solver.h"
 #include <vector> //for std::vector
+#include <string> //for std::string
 #include "QMC/errors.h"
 #include "observables/operators.h"
 #include "observables/operators_from_ED.h"
 #ifdef   __QMC_USAGE
+#ifdef   __HDF5_USAGE
+#include <H5Cpp.h>
+#endif
 
+class qmc_output_setup;//to resolve circular depency
 
 #define COMPUTE_AVERAGE_ERROR(vec, average_out, error_out) \
     do { \
@@ -39,12 +44,35 @@ inline void COMPUTE_AVERAGE_ERROR_SIGN(
         } \
     } while (0)
 
-extern int  _N_max_solutions_in_batch; //constant which regulates how many solutions are computed simulataneously
-//by one OpenMP thread in the calculation of time-displaced green functions
+//list of observables types saved in different file (different groups in hdf5)
+enum class observables_types {
+	particle_numbers,
+	SP_GF,//single-particle spectral functions
+    regular_tau_corr,//regular and irregular 
+	irregular_tau_corr,
+	spatial_corr,
+	ED_spatial_corr,
+    ED_tau_corr,
+	Count//for automatic counting
+};  
 
+inline const std::array<std::string,
+    static_cast<size_t>(observables_types::Count)>
+observables_type_names = {
+    "particle_numbers",
+    "SP_GF",
+    "regular_tau_corr",
+    "irregular_tau_corr",
+    "spatial_corr",
+    "ED_spatial_corr",
+    "ED_tau_corr"
+};
 
 class qmc_observables
 {
+private:
+	int spin_shift_obs;//constant for spin shifts in indexes of green functions
+
 public:
 	qmc_lattice_base* LAT_QMC_current;
 	std::vector<complex> sign_equal_time;
@@ -135,96 +163,74 @@ public:
 	int rebinning(qmc_observables* bindata, sign_processing flag_sign_choice=sign_processing::full);
 
 	void data_processing_output(char* filename_template, sign_processing flag_sign_choice=sign_processing::full);
+#ifdef   __HDF5_USAGE
+	void data_processing_output_hdf5(H5::H5File* file_output,std::vector<H5::Group>* groups_output, sign_processing flag_sign_choice=sign_processing::full);
+#endif
 
 	//output of histograms for observables equal_or_displaced=true measn that those are equal time observables (different source of sign for the histogram)
 	void histogram_output(std::vector<complex_template<float>>* array_observables, int number_observables, char* filename_template, bool equal_or_displaced);
 
+
+	
 template <typename matrix_type>
-complex element_green_function(matrix_type** general_GF, int general_time, int full_index1, int full_index2)
+inline complex element_green_function(
+    matrix_type** __restrict general_GF,
+    int general_time,
+    int full_index1,
+    int full_index2
+) noexcept
 {
-	int result_index1=LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].index_inside_Hamiltonian;
-	int	result_index2=LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index2].index_inside_Hamiltonian;
-	if(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].vacancy || 
-			LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index2].vacancy)
-				return complex(0.0,0.0);
-	int spin_shift= LAT_QMC_current->Plat_general->total_number_orbitals - LAT_QMC_current->Plat_general->number_vacancies;
-	switch(LAT_QMC_current->flag_spin_symmetry)
-	{
-		case spin_structure::single_det_no_symm:
-		{
-			complex res=general_GF[0][general_time].get_element(result_index1, result_index2);
-			return res;	
-		}
-		case spin_structure::double_non_symm_det:
-		{
-				if(!(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].spin))
-					result_index1=result_index1-spin_shift;
-				if(!(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index2].spin))
-					result_index2=result_index2-spin_shift;
-				
-				if(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].spin==LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index2].spin)
-				{
-					if(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].spin)
-					{
-						complex res=general_GF[0][general_time].get_element(result_index1, result_index2);
-						return res;
-					}
-					else
-					{
-						complex res=general_GF[1][general_time].get_element(result_index1, result_index2);
-						return res;
-					}
-				}
-				else
-				{
-					return complex(0.0,0.0);
-				}
-		}
-		case spin_structure::single_det_up_det_down:
-		{
-			if(!(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].spin))
-					result_index1=result_index1-spin_shift;
-			if(!(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index2].spin))
-					result_index2=result_index2-spin_shift;
-			
-			if(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].spin==LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index2].spin)
-			{
-				complex res=general_GF[0][general_time].get_element(result_index1, result_index2);
-				return res;
-			}
-			else
-			{
-				return complex(0.0,0.0);
-			}
-		}
-		case spin_structure::single_det_up_det_down_conj:
-		{
-				if(!(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].spin))
-					result_index1=result_index1-spin_shift;
-				if(!(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index2].spin))
-					result_index2=result_index2-spin_shift;
-				
-				if(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].spin==LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index2].spin)
-				{
-					if(LAT_QMC_current->Plat_general->array_of_spin_orbitals[full_index1].spin)
-					{
-						complex res=general_GF[0][general_time].get_element(result_index1, result_index2);
-						return res;
-					}
-					else
-					{
-						complex res=general_GF[0][general_time].get_element(result_index1, result_index2);
-						return ~res;
-					}
-				}
-				else
-				{
-					return complex(0.0,0.0);
-				}
-		}
-	}
-	return complex(0.0,0.0);
+    // Cache global pointers ONCE
+    const auto* __restrict orbitals =
+        LAT_QMC_current->Plat_general->array_of_spin_orbitals;
+    const auto symmetry = LAT_QMC_current->flag_spin_symmetry;
+
+    const spin_orbital& o1 = orbitals[full_index1];
+    const spin_orbital& o2 = orbitals[full_index2];
+
+    // Fast zero-path
+    if (o1.vacancy | o2.vacancy)
+        return {};
+
+    int i1 = o1.index_inside_Hamiltonian;
+    int i2 = o2.index_inside_Hamiltonian;
+
+    // Fastest case first
+    if (symmetry == spin_structure::single_det_no_symm)
+        return general_GF[0][general_time].get_element(i1, i2);
+
+    // Spin logic
+    const bool s1 = o1.spin;
+    const bool s2 = o2.spin;
+
+    if (s1 != s2)
+        return {};
+
+    // Branch-free index shift
+    const int shift = spin_shift_obs;
+    i1 -= (!s1) * shift;
+    i2 -= (!s2) * shift;
+
+    auto& GF0 = general_GF[0][general_time];
+
+    if (symmetry == spin_structure::double_non_symm_det) {
+        return s1
+            ? GF0.get_element(i1, i2)
+            : general_GF[1][general_time].get_element(i1, i2);
+    }
+
+    if (symmetry == spin_structure::single_det_up_det_down)
+        return GF0.get_element(i1, i2);
+
+    // single_det_up_det_down_conj
+    complex val = GF0.get_element(i1, i2);
+    return s1 ? val : ~val;
 }
+
+
+
+
+
 
 
 

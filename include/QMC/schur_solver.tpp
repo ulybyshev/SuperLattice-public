@@ -1,59 +1,181 @@
-#include "QMC/schur_solver.h"
-#ifdef   __QMC_USAGE
+#ifndef   __QMC_SCHUR_ROUTINES
+#define   __QMC_SCHUR_ROUTINES
 
 
 //comment regarding openmp parallelization - here it is generally OK, since the number of operations in each thread is large - at least Ns*Ns (which is assumed by default in preferrable_number_threads_linalg function)
 
-
-template void matrix_container_initialization<complex_square_dense_matrix, complex_vector_dense>(fermionic_determinant_base* lat,  matrix_container<complex_square_dense_matrix>* d_matrixes, complex_square_dense_matrix* h_matrix, int sector_index,  int number_sectors);
-
-template void matrix_matrix_operation<complex_square_dense_matrix>(matrix_container<complex_square_dense_matrix>* d_matrixes_res, matrix_container<complex_square_dense_matrix>* d_matrixes_source,long int number_operations, int sector_index, int number_sectors);
-
-template void vector_container_initialization_H<complex_square_dense_matrix, complex_vector_dense>(complex_square_dense_matrix* h_matrix, complex_vector_container<complex_vector_dense>* vector_in, complex_vector_container<complex_vector_dense>* vector_out);
-
-
-template void vector_container_operation_conj<complex_square_dense_matrix, complex_vector_dense>(matrix_container<complex_square_dense_matrix>* matrixes, complex_vector_container<complex_vector_dense>* vector_in, complex_vector_container<complex_vector_dense>* vector_out);
-
-
-template void vector_container_operation_conj_1<complex_square_dense_matrix, complex_vector_dense>(matrix_container<complex_square_dense_matrix>* matrixes, complex_vector_container<complex_vector_dense>* vector_in, complex_vector_container<complex_vector_dense>* vector_out);
-
-
-template void vector_container_operation_D1<complex_vector_dense>(fermionic_determinant_base* lat, complex_vector_container<complex_vector_dense>* vector_in, complex_vector_container<complex_vector_dense>* vector_out);
-
-template void vector_container_operation_D<complex_vector_dense>(fermionic_determinant_base* lat, complex_vector_container<complex_vector_dense>* vector_in, complex_vector_container<complex_vector_dense>* vector_out);
-
-
-template void vector_container_operation<complex_square_dense_matrix, complex_vector_dense>(matrix_container<complex_square_dense_matrix>* matrixes, complex_vector_container<complex_vector_dense>* vector_in, complex_vector_container<complex_vector_dense>* vector_out);
-
-
-template void vector_container_operation_1<complex_square_dense_matrix, complex_vector_dense>(matrix_container<complex_square_dense_matrix>* matrixes, complex_vector_container<complex_vector_dense>* vector_in, complex_vector_container<complex_vector_dense>* vector_out);
-
-
-template void vector_container_operation_H<complex_square_dense_matrix, complex_vector_dense>(complex_square_dense_matrix* h_matrix, complex_vector_container<complex_vector_dense>* vector_in, complex_vector_container<complex_vector_dense>* vector_out);
-
-
-template void  schur_prepare_matrixes<complex_square_dense_matrix, complex_vector_dense>(fermionic_determinant_base* lat, int sector_index, int init_container);
-
-
-template void  schur_solution_using_matrixes<complex_square_dense_matrix, complex_vector_dense>(fermionic_determinant_base* lat,double* Phi_in_re, double* Phi_in_im,double* X_in_re,double* X_in_im, int number_rhs);
-
-
-template void  schur_solution_using_matrixes_Mplus<complex_square_dense_matrix, complex_vector_dense>(fermionic_determinant_base* lat,double* Phi_in_re, double* Phi_in_im,double* X_in_re,double* X_in_im, int number_rhs);
-
-
-template void  schur_calc_propagators1_using_matrixes<complex_square_dense_matrix, complex_vector_dense>(fermionic_determinant_base* lat,  complex_square_dense_matrix* propagator, int* time_slices, int number_solutions);//time_slice=0,1,2,3...lat->Nt/2
+template <class matrix_type, class vector_type>
+stabilization_schur<matrix_type, vector_type>::stabilization_schur(fermionic_determinant_base* lat_in)
+ {
+    lat=NULL;
+    if(lat_in!=NULL)
+    {
+        format(lat_in);
+    }
+}
 
 
 
+template <class matrix_type, class vector_type>
+stabilization_schur<matrix_type, vector_type>::~stabilization_schur()
+{
+    if(lat!=NULL)
+    {
+//clean memory
+        this->clean_memory();
+    }
+}
+
+
+
+template <class matrix_type, class vector_type>
+void stabilization_schur<matrix_type, vector_type>::format(fermionic_determinant_base* lat_in)
+{
+    if(lat!=NULL)
+    {
+        clean_memory();
+    }
+    lat=lat_in;
+    //memory creation
+    number_of_solutions_global=lat->Nxy2;
+	number_parallel_threads_local=preferrable_number_threads_linalg(number_of_solutions_global, 10LL*lat->Nxy2*lat->Nxy2*lat->Nt);
+	regular_number_of_solutions_omp_thread=number_of_solutions_global/number_parallel_threads_local;
+
+    max_number_of_solutions_in_batch=0;
+
+    for(int count_omp_thread=0; count_omp_thread< number_parallel_threads_local; count_omp_thread++)
+    {
+	
+	    int number_of_solutions_current_thread;
+	    int first_solution_for_thread=regular_number_of_solutions_omp_thread*count_omp_thread;
+	    if(count_omp_thread!=number_parallel_threads_local-1)
+	    {
+		     number_of_solutions_current_thread=regular_number_of_solutions_omp_thread;
+	    }
+	    else
+	    {
+		    number_of_solutions_current_thread=number_of_solutions_global-count_omp_thread*regular_number_of_solutions_omp_thread;
+	    }
+
+	    for(int count_batch=0; count_batch<number_of_solutions_current_thread/_N_max_solutions_in_batch+1; count_batch++)
+	    {
+
+	        int number_of_solutions_current;
+	        int first_solution_index;
+	        int last_solution_index;
+	        if(count_batch!=number_of_solutions_current_thread/_N_max_solutions_in_batch)
+	         {
+		        number_of_solutions_current=_N_max_solutions_in_batch;
+		        first_solution_index=count_batch*_N_max_solutions_in_batch +  first_solution_for_thread;
+		        last_solution_index=(count_batch+1)*_N_max_solutions_in_batch +  first_solution_for_thread;
+	         }
+	        else
+	         {
+		        first_solution_index=count_batch*_N_max_solutions_in_batch +  first_solution_for_thread;
+		        last_solution_index=number_of_solutions_current_thread +  first_solution_for_thread;
+		        number_of_solutions_current=last_solution_index-first_solution_index;
+	        }
+
+	            if(first_solution_index>=last_solution_index)
+		             continue;
+                if(number_of_solutions_current>max_number_of_solutions_in_batch)
+                    max_number_of_solutions_in_batch=number_of_solutions_current;
+        
+        }
+
+    }
+
+    x_vectors_th=new complex_vector_container<vector_type>**[number_parallel_threads_local];
+    xp_vectors_th=new complex_vector_container<vector_type>**[number_parallel_threads_local];
+    z_vectors_th=new complex_vector_container<vector_type>**[number_parallel_threads_local];
+    zp_vectors_th=new complex_vector_container<vector_type>**[number_parallel_threads_local];
+
+    for(int count_omp_thread=0; count_omp_thread< number_parallel_threads_local; count_omp_thread++)
+    {
+
+        int spatial_size=lat->Nxy2;
+	    int* time_sizes;
+	    int count_schur, count_rhs;
+	   
+	    time_sizes=(int*) calloc (lat->number_schur_iterations+1, sizeof(int));
+	   
+	    time_sizes[0]=lat->Nt;
+	    
+	    for(count_schur=1; count_schur<=lat->number_schur_iterations; count_schur++) {
+		    time_sizes[count_schur]=time_sizes[count_schur-1]/2;
+		   
+	    }
+
+
+
+	    x_vectors_th[count_omp_thread]=new complex_vector_container<vector_type>*[ max_number_of_solutions_in_batch];
+	    xp_vectors_th[count_omp_thread]=new complex_vector_container<vector_type>*[ max_number_of_solutions_in_batch];
+	    z_vectors_th[count_omp_thread]=new complex_vector_container<vector_type>*[ max_number_of_solutions_in_batch];
+	    zp_vectors_th[count_omp_thread]=new complex_vector_container<vector_type>*[ max_number_of_solutions_in_batch];
+
+	    for(count_rhs=0; count_rhs< max_number_of_solutions_in_batch; count_rhs++) {
+		    x_vectors_th[count_omp_thread][count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
+		    xp_vectors_th[count_omp_thread][count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
+		    z_vectors_th[count_omp_thread][count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
+		    zp_vectors_th[count_omp_thread][count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
+	    }
+
+	    for(count_rhs=0; count_rhs< max_number_of_solutions_in_batch; count_rhs++) {
+		    for(count_schur=0; count_schur<=lat->number_schur_iterations; count_schur++) {
+			    x_vectors_th[count_omp_thread][count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
+			    xp_vectors_th[count_omp_thread][count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
+			    z_vectors_th[count_omp_thread][count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
+			    zp_vectors_th[count_omp_thread][count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
+			    z_vectors_th[count_omp_thread][count_rhs][count_schur].set_zero();
+		    }
+	    }
+    }
 
 
 
 
+
+}
+
+
+template <class matrix_type, class vector_type>
+void stabilization_schur<matrix_type, vector_type>::clean_memory()
+{
+    if(lat!=NULL)
+    {
+
+
+    for(int count_omp_thread=0; count_omp_thread< number_parallel_threads_local; count_omp_thread++)
+    {
+
+        for(int count_rhs=0; count_rhs< max_number_of_solutions_in_batch; count_rhs++) {
+		    delete[] x_vectors_th[count_omp_thread][count_rhs];
+		     delete[] xp_vectors_th[count_omp_thread][count_rhs];
+		     delete[] z_vectors_th[count_omp_thread][count_rhs];
+		     delete[] zp_vectors_th[count_omp_thread][count_rhs];
+	    }
+
+
+	    delete[]  x_vectors_th[count_omp_thread];
+	    delete[]  xp_vectors_th[count_omp_thread];
+	     delete[] z_vectors_th[count_omp_thread];
+	     delete[] zp_vectors_th[count_omp_thread];
+   
+    }
+     delete[]   x_vectors_th;
+    delete[]   xp_vectors_th;
+     delete[]  z_vectors_th;
+     delete[]  zp_vectors_th;
+   
+
+    }
+
+}
 
 ///////////////////
 ////modified for BSS
 template <class matrix_type, class vector_type>
-void matrix_container_initialization(fermionic_determinant_base* lat,  matrix_container<matrix_type>* d_matrixes, matrix_type* h_matrix, int sector_index,  int number_sectors)
+void stabilization_schur<matrix_type, vector_type>::matrix_container_initialization( matrix_container<matrix_type>* d_matrixes, matrix_type* h_matrix, int sector_index,  int number_sectors)
 {//sector_index gives the number of sector (length is equal to 2^(number_schur_iteration-1)), sectors start from lat->Nt/2-1 (the first element of the first sector)
 //container sizes ahould be equal to time_sizes[count_schur=1]=lat->Nt/2
 	//int count_t, count_s;
@@ -70,7 +192,7 @@ void matrix_container_initialization(fermionic_determinant_base* lat,  matrix_co
 	    time_offset=(time_size*sector_index+d_matrixes->number_of_matrixes-1)%(d_matrixes->number_of_matrixes);
 	}
 
-	int number_parallel_threads_local=preferrable_number_threads_linalg(time_size,h_matrix->size);
+	int number_parallel_threads_local=preferrable_number_threads_linalg(time_size,2LL*h_matrix->size);
 	parallel_for(time_size, number_parallel_threads_local, [&](int count_t) {		
 			int real_time=(count_t+time_offset)%(d_matrixes->number_of_matrixes);
 
@@ -85,8 +207,8 @@ void matrix_container_initialization(fermionic_determinant_base* lat,  matrix_co
 
 ///////////////////
 ////modified for BSS
-template <class matrix_type>
-void matrix_matrix_operation(matrix_container<matrix_type>* d_matrixes_res, matrix_container<matrix_type>* d_matrixes_source, long int number_operations, int sector_index, int number_sectors)
+template <class matrix_type, class vector_type>
+void stabilization_schur<matrix_type, vector_type>::matrix_matrix_operation(matrix_container<matrix_type>* d_matrixes_res, matrix_container<matrix_type>* d_matrixes_source, long int number_operations, int sector_index, int number_sectors)
 {//sectirs are the same as in matrix_container_initialization
 	//int count_t;
 	int time_size;
@@ -114,7 +236,7 @@ void matrix_matrix_operation(matrix_container<matrix_type>* d_matrixes_res, matr
 ///////////////////
 
 template <class matrix_type, class vector_type>
-void vector_container_initialization_H(matrix_type* h_matrix, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
+void stabilization_schur<matrix_type, vector_type>::vector_container_initialization_H(matrix_type* h_matrix, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
 {
 	int count_t;
 	int time_size=vector_out->number_of_blocks;
@@ -131,7 +253,7 @@ void vector_container_initialization_H(matrix_type* h_matrix, complex_vector_con
 
 
 template <class matrix_type, class vector_type>
-void vector_container_operation_conj(matrix_container<matrix_type>* matrixes, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
+void stabilization_schur<matrix_type, vector_type>::vector_container_operation_conj(matrix_container<matrix_type>* matrixes, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
 {
 	int count_t;
 	int time_size=vector_out->number_of_blocks;
@@ -149,7 +271,7 @@ void vector_container_operation_conj(matrix_container<matrix_type>* matrixes, co
 }
 
 template <class matrix_type, class vector_type>
-void vector_container_operation_conj_1(matrix_container<matrix_type>* matrixes, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
+void stabilization_schur<matrix_type, vector_type>::vector_container_operation_conj_1(matrix_container<matrix_type>* matrixes, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
 {
 	int count_t;
 	int time_size=vector_out->number_of_blocks;
@@ -167,9 +289,8 @@ void vector_container_operation_conj_1(matrix_container<matrix_type>* matrixes, 
 
 }
 
-
-template <class vector_type>
-void vector_container_operation_D1(fermionic_determinant_base* lat, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
+template <class matrix_type, class vector_type>
+void stabilization_schur<matrix_type, vector_type>::vector_container_operation_D1( complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
 {
 	int count_t;
 	int time_size=vector_out->number_of_blocks;
@@ -188,8 +309,8 @@ void vector_container_operation_D1(fermionic_determinant_base* lat, complex_vect
 
 
 
-template <class vector_type>
-void vector_container_operation_D(fermionic_determinant_base* lat, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
+template <class matrix_type, class vector_type>
+void stabilization_schur<matrix_type, vector_type>::vector_container_operation_D( complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
 {
 	int count_t;
 	int time_size=vector_out->number_of_blocks;
@@ -210,7 +331,7 @@ void vector_container_operation_D(fermionic_determinant_base* lat, complex_vecto
 
 
 template <class matrix_type, class vector_type>
-void vector_container_operation(matrix_container<matrix_type>* matrixes, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
+void stabilization_schur<matrix_type, vector_type>::vector_container_operation(matrix_container<matrix_type>* matrixes, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
 {
 	int count_t;
 	int time_size=vector_out->number_of_blocks;
@@ -228,7 +349,7 @@ void vector_container_operation(matrix_container<matrix_type>* matrixes, complex
 }
 
 template <class matrix_type, class vector_type>
-void vector_container_operation_1(matrix_container<matrix_type>* matrixes, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
+void stabilization_schur<matrix_type, vector_type>::vector_container_operation_1(matrix_container<matrix_type>* matrixes, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
 {
 	int count_t;
 	int time_size=vector_out->number_of_blocks/2;
@@ -247,7 +368,7 @@ void vector_container_operation_1(matrix_container<matrix_type>* matrixes, compl
 }
 
 template <class matrix_type, class vector_type>
-void vector_container_operation_H(matrix_type* h_matrix, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
+void stabilization_schur<matrix_type, vector_type>::vector_container_operation_H(matrix_type* h_matrix, complex_vector_container<vector_type>* vector_in, complex_vector_container<vector_type>* vector_out)
 {
 	int count_t;
 	int time_size=vector_out->number_of_blocks/2;
@@ -270,7 +391,7 @@ void vector_container_operation_H(matrix_type* h_matrix, complex_vector_containe
 ///////////////////
 ////modified for BSS
 template <class matrix_type, class vector_type>
-void  schur_prepare_matrixes(fermionic_determinant_base* lat, int sector_index, int init_container)
+void  stabilization_schur<matrix_type, vector_type>::schur_prepare_matrixes( int sector_index, int init_container)
 {//sector_index gives the number of sector (length is equal to 2^(number_schur_iteration-1))
 //init_container=1: initialization of matrix container is not done, shoule be made inside, =0 - container is initialized
 
@@ -279,7 +400,7 @@ void  schur_prepare_matrixes(fermionic_determinant_base* lat, int sector_index, 
 	int* time_sizes, *delta_array;
 	int count_schur, count_t, count_s;
 	int flag_final_stage=0;//=1 if we contract all operator into 1 time slice
-	complex_vector_gsl x_test(spatial_size), b_test(spatial_size);
+	//complex_vector_gsl x_test(spatial_size), b_test(spatial_size);
 
 	time_sizes=(int*) calloc (lat->number_schur_iterations+1, sizeof(int));
 	delta_array=(int*) calloc (lat->number_schur_iterations+1, sizeof(int));
@@ -318,7 +439,7 @@ void  schur_prepare_matrixes(fermionic_determinant_base* lat, int sector_index, 
 		h_matrix=(matrix_type*)lat->h_matrix_dense;
 	}
 
-	long int number_operations=spatial_size*spatial_size*spatial_size;
+	long int number_operations=2LL*spatial_size*spatial_size*spatial_size;
 
 
 	//next iterations
@@ -326,9 +447,9 @@ void  schur_prepare_matrixes(fermionic_determinant_base* lat, int sector_index, 
 		
 		if(count_schur==1) {
 			if(init_container)
-			    matrix_container_initialization<matrix_type, vector_type>(lat,  &(matrixes[0]), h_matrix,sector_index, time_sizes[lat->number_schur_iterations]);
+			    matrix_container_initialization(&(matrixes[0]), h_matrix,sector_index, time_sizes[lat->number_schur_iterations]);
 		} else {
-			matrix_matrix_operation<matrix_type>(&(matrixes[count_schur-1]), &(matrixes[count_schur-2]),number_operations,sector_index,time_sizes[lat->number_schur_iterations]);
+			matrix_matrix_operation(&(matrixes[count_schur-1]), &(matrixes[count_schur-2]),number_operations,sector_index,time_sizes[lat->number_schur_iterations]);
 		}
 	}
 
@@ -476,7 +597,7 @@ void  schur_prepare_matrixes(fermionic_determinant_base* lat, int sector_index, 
 
 //generates full solution for M operator
 template <class matrix_type, class vector_type>
-void  schur_solution_using_matrixes(fermionic_determinant_base* lat,double* Phi_in_re, double* Phi_in_im,double* X_in_re,double* X_in_im, int number_rhs)
+void  stabilization_schur<matrix_type, vector_type>::schur_solution_using_matrixes(int number_rhs, int index_thread)
 {
 	omp_set_max_active_levels(1);//it is assumed that parallelization is taken care of outside of this function (by proper choice of number_rhs and solving in batches)
 
@@ -484,12 +605,12 @@ void  schur_solution_using_matrixes(fermionic_determinant_base* lat,double* Phi_
 	int* time_sizes, *delta_array;
 	int count_schur, count_t, count_s, count_rhs;
 	int flag_final_stage=0;//=1 if we contract all operator into 1 time slice
-	vector_type x_test(spatial_size), b_test(spatial_size);
+	//vector_type x_test(spatial_size), b_test(spatial_size);
 
-	complex_vector_container<vector_type>** x_vectors;
-	complex_vector_container<vector_type>** xp_vectors;
-	complex_vector_container<vector_type>** z_vectors;
-	complex_vector_container<vector_type>** zp_vectors;
+	complex_vector_container<vector_type>** x_vectors=x_vectors_th[index_thread];
+	complex_vector_container<vector_type>** xp_vectors=xp_vectors_th[index_thread];
+	complex_vector_container<vector_type>** z_vectors=z_vectors_th[index_thread];
+	complex_vector_container<vector_type>** zp_vectors=zp_vectors_th[index_thread];
 
 
 	time_sizes=(int*) calloc (lat->number_schur_iterations+1, sizeof(int));
@@ -503,28 +624,6 @@ void  schur_solution_using_matrixes(fermionic_determinant_base* lat,double* Phi_
 
 	if(time_sizes[lat->number_schur_iterations]==1)
 		flag_final_stage=1;
-
-	x_vectors=new complex_vector_container<vector_type>*[number_rhs];
-	xp_vectors=new complex_vector_container<vector_type>*[number_rhs];
-	z_vectors=new complex_vector_container<vector_type>*[number_rhs];
-	zp_vectors=new complex_vector_container<vector_type>*[number_rhs];
-
-	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		x_vectors[count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
-		xp_vectors[count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
-		z_vectors[count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
-		zp_vectors[count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
-	}
-
-	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		for(count_schur=0; count_schur<=lat->number_schur_iterations; count_schur++) {
-			x_vectors[count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
-			xp_vectors[count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
-			z_vectors[count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
-			zp_vectors[count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
-			z_vectors[count_rhs][count_schur].set_zero();
-		}
-	}
 
 	//matrix preparation
 //for container
@@ -555,8 +654,7 @@ void  schur_solution_using_matrixes(fermionic_determinant_base* lat,double* Phi_
 ///preparation for rhs for operator
 //import x_vectors
 	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		x_vectors[count_rhs][0].import_values(Phi_in_re, Phi_in_im, count_rhs*lat->Nxyt2);
-		cvc_copy_permutation<vector_type>(&(xp_vectors[count_rhs][0]), &(x_vectors[count_rhs][0]), lat->P_row[0], lat->number_permutations[0]);
+		cvc_copy_permutation(&(xp_vectors[count_rhs][0]), &(x_vectors[count_rhs][0]), lat->P_row[0], lat->number_permutations[0]);
 	}
 
 	//next iterations
@@ -565,14 +663,13 @@ void  schur_solution_using_matrixes(fermionic_determinant_base* lat,double* Phi_
 		for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
 
 			if(count_schur==1) {
-				vector_container_operation_D1<vector_type>(lat,
-				        &(xp_vectors[count_rhs][count_schur-1]), &(x_vectors[count_rhs][count_schur]));
+				vector_container_operation_D1(&(xp_vectors[count_rhs][count_schur-1]), &(x_vectors[count_rhs][count_schur]));
 			} else {
-				vector_container_operation<matrix_type, vector_type>(&(matrixes[count_schur-2]),
+				vector_container_operation(&(matrixes[count_schur-2]),
 				        &(xp_vectors[count_rhs][count_schur-1]), &(x_vectors[count_rhs][count_schur]));
 			}
 			if(count_schur!=lat->number_schur_iterations) {
-				cvc_copy_permutation<vector_type>(&(xp_vectors[count_rhs][count_schur]),
+				cvc_copy_permutation(&(xp_vectors[count_rhs][count_schur]),
 				                                  &(x_vectors[count_rhs][count_schur]), lat->P_row[count_schur], lat->number_permutations[count_schur]);
 			}
 		}
@@ -651,32 +748,18 @@ void  schur_solution_using_matrixes(fermionic_determinant_base* lat,double* Phi_
 			}
 
 			if(count_schur!=0) {
-				vector_container_operation_1<matrix_type, vector_type>(&(matrixes[count_schur-1]), &(xp_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]));
+				vector_container_operation_1(&(matrixes[count_schur-1]), &(xp_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]));
 			} else {
-				vector_container_operation_H<matrix_type, vector_type>(h_matrix, &(xp_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]));
+				vector_container_operation_H(h_matrix, &(xp_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]));
 			}
 
 			//permutations
-			cvc_copy_permutation<vector_type>(&(z_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]), lat->P_col[count_schur], lat->number_permutations[count_schur],1);
+			cvc_copy_permutation(&(z_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]), lat->P_col[count_schur], lat->number_permutations[count_schur],1);
 		}
-	}
-//export
-	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		z_vectors[count_rhs][0].export_values(X_in_re, X_in_im, count_rhs*lat->Nxyt2);
 	}
 
 ///////////////////////
 //freeing the memory
-	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		delete[] x_vectors[count_rhs];
-		delete[] xp_vectors[count_rhs];
-		delete[] z_vectors[count_rhs];
-		delete[] zp_vectors[count_rhs];
-	}
-	delete[] x_vectors;
-	delete[] xp_vectors;
-	delete[] z_vectors;
-	delete[] zp_vectors;
 
 	free(time_sizes);
 	free(delta_array);
@@ -687,7 +770,7 @@ void  schur_solution_using_matrixes(fermionic_determinant_base* lat,double* Phi_
 
 //generates full solution for M^{+} operator
 template <class matrix_type, class vector_type>
-void  schur_solution_using_matrixes_Mplus(fermionic_determinant_base* lat,double* Phi_in_re, double* Phi_in_im,double* X_in_re,double* X_in_im, int number_rhs)
+void  stabilization_schur<matrix_type, vector_type>::schur_solution_using_matrixes_Mplus( int number_rhs, int index_thread)
 {
 	omp_set_max_active_levels(1);
 	int spatial_size=lat->Nxy2;
@@ -696,10 +779,10 @@ void  schur_solution_using_matrixes_Mplus(fermionic_determinant_base* lat,double
 	int flag_final_stage=0;//=1 if we contract all operator into 1 time slice
 ////	vector_type x_test(spatial_size), b_test(spatial_size);
 
-	complex_vector_container<vector_type>** x_vectors;
-	complex_vector_container<vector_type>** xp_vectors;
-	complex_vector_container<vector_type>** z_vectors;
-	complex_vector_container<vector_type>** zp_vectors;
+	complex_vector_container<vector_type>** x_vectors=x_vectors_th[index_thread];
+	complex_vector_container<vector_type>** xp_vectors=xp_vectors_th[index_thread];
+	complex_vector_container<vector_type>** z_vectors=z_vectors_th[index_thread];
+	complex_vector_container<vector_type>** zp_vectors=zp_vectors_th[index_thread];
 //for phi field vectors
 ////	complex_vector_container<vector_type> hubbard_field_exp (spatial_size,  lat->Nt/2);
 
@@ -715,27 +798,6 @@ void  schur_solution_using_matrixes_Mplus(fermionic_determinant_base* lat,double
 		flag_final_stage=1;
 	}
 
-	x_vectors=new complex_vector_container<vector_type>*[number_rhs];
-	xp_vectors=new complex_vector_container<vector_type>*[number_rhs];
-	z_vectors=new complex_vector_container<vector_type>*[number_rhs];
-	zp_vectors=new complex_vector_container<vector_type>*[number_rhs];
-
-	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		x_vectors[count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
-		xp_vectors[count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
-		z_vectors[count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
-		zp_vectors[count_rhs]=new complex_vector_container<vector_type>[(lat->number_schur_iterations+1)];
-	}
-
-	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		for(count_schur=0; count_schur<=lat->number_schur_iterations; count_schur++) {
-			x_vectors[count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
-			xp_vectors[count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
-			z_vectors[count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
-			zp_vectors[count_rhs][count_schur].format(spatial_size,  time_sizes[count_schur]);
-			z_vectors[count_rhs][count_schur].set_zero();
-		}
-	}
 	//matrix preparation
 //for container
 	matrix_container<matrix_type>*   matrixes;
@@ -764,8 +826,7 @@ void  schur_solution_using_matrixes_Mplus(fermionic_determinant_base* lat,double
 ///preparation for rhs for operator
 //import x_vectors
 	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		x_vectors[count_rhs][0].import_values(Phi_in_re, Phi_in_im, count_rhs*lat->Nxyt2);
-		cvc_copy_permutation<vector_type>(&(xp_vectors[count_rhs][0]), &(x_vectors[count_rhs][0]), lat->P_col[0], lat->number_permutations[0]);
+		cvc_copy_permutation(&(xp_vectors[count_rhs][0]), &(x_vectors[count_rhs][0]), lat->P_col[0], lat->number_permutations[0]);
 	}
 	//next iterations
 	for(count_schur=1; count_schur<=lat->number_schur_iterations; count_schur++) {
@@ -773,14 +834,14 @@ void  schur_solution_using_matrixes_Mplus(fermionic_determinant_base* lat,double
 		for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
 
 			if(count_schur==1) {
-				vector_container_initialization_H<matrix_type, vector_type>(h_matrix,
+				vector_container_initialization_H(h_matrix,
 				        &(xp_vectors[count_rhs][count_schur-1]), &(x_vectors[count_rhs][count_schur]) );
 			} else {
-				vector_container_operation_conj<matrix_type, vector_type>(&(matrixes[count_schur-2]),
+				vector_container_operation_conj(&(matrixes[count_schur-2]),
 				        &(xp_vectors[count_rhs][count_schur-1]), &(x_vectors[count_rhs][count_schur]));
 			}
 			if(count_schur!=lat->number_schur_iterations) {
-				cvc_copy_permutation<vector_type>(&(xp_vectors[count_rhs][count_schur]),
+				cvc_copy_permutation(&(xp_vectors[count_rhs][count_schur]),
 				                                  &(x_vectors[count_rhs][count_schur]), lat->P_col[count_schur], lat->number_permutations[count_schur]);
 			}
 		}
@@ -860,39 +921,22 @@ void  schur_solution_using_matrixes_Mplus(fermionic_determinant_base* lat,double
 			}
 
 			if(count_schur!=0) {
-				vector_container_operation_conj_1<matrix_type, vector_type>(&(matrixes[count_schur-1]), 
+				vector_container_operation_conj_1(&(matrixes[count_schur-1]), 
 					&(xp_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]));
 			} else {
-				vector_container_operation_D<vector_type>(lat,  //now this is instead of hubbard_field_exp
+				vector_container_operation_D(//now this is instead of hubbard_field_exp
 					&(xp_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]));
 			}
 
 			//permutations
-			cvc_copy_permutation<vector_type>(&(z_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]), lat->P_row[count_schur], lat->number_permutations[count_schur],1);
+			cvc_copy_permutation(&(z_vectors[count_rhs][count_schur]), &(zp_vectors[count_rhs][count_schur]), lat->P_row[count_schur], lat->number_permutations[count_schur],1);
 		}
 	}
 
 
 
-//export
-	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		z_vectors[count_rhs][0].export_values(X_in_re, X_in_im, count_rhs*lat->Nxyt2);
-	}
-
 ///////////////////////
 //freeing the memory
-	for(count_rhs=0; count_rhs<number_rhs; count_rhs++) {
-		delete[] x_vectors[count_rhs];
-		delete[] xp_vectors[count_rhs];
-
-		delete[] z_vectors[count_rhs];
-		delete[] zp_vectors[count_rhs];
-	}
-
-	delete[] x_vectors;
-	delete[] xp_vectors;
-	delete[] z_vectors;
-	delete[] zp_vectors;
 
 	free(time_sizes);
 	free(delta_array);
@@ -902,7 +946,7 @@ void  schur_solution_using_matrixes_Mplus(fermionic_determinant_base* lat,double
 
 //generates propagators with timeshift 1 for the calculation of fermionic forces 
 template <class matrix_type, class vector_type>
-void  schur_calc_propagators1_using_matrixes(fermionic_determinant_base* lat,  complex_square_dense_matrix* propagator, int* time_slices, int number_solutions)//time_slice=0,1,2,3...lat->Nt/2
+void  stabilization_schur<matrix_type, vector_type>::schur_calc_propagators1_using_matrixes(  complex_square_dense_matrix* propagator, int* time_slices, int number_solutions)//time_slice=0,1,2,3...lat->Nt/2
 {
 	omp_set_max_active_levels(1);
 	int spatial_size=lat->Nxy2;
@@ -966,7 +1010,7 @@ void  schur_calc_propagators1_using_matrixes(fermionic_determinant_base* lat,  c
 	//initial matrix
 	count_schur=0;
 
-int number_parallel_threads_local=preferrable_number_threads_linalg(number_solutions, spatial_size*spatial_size*spatial_size);
+int number_parallel_threads_local=preferrable_number_threads_linalg(number_solutions, 2LL*spatial_size*spatial_size*spatial_size);
 parallel_for(number_solutions, number_parallel_threads_local, [&](int count_solutions) {
 
     bool flag_y_init=false;
@@ -1034,7 +1078,7 @@ for(int count_solutions=0;count_solutions<number_solutions;count_solutions++)
 		gsl_matrix_complex* buffer_matrix_gsl;
 		buffer_matrix_gsl=gsl_matrix_complex_calloc (spatial_size,spatial_size);
 
-		number_parallel_threads_local=preferrable_number_threads_linalg(number_rhs, spatial_size*spatial_size*current_K_base);
+		number_parallel_threads_local=preferrable_number_threads_linalg(number_rhs, 2LL*spatial_size*spatial_size*current_K_base);
 		parallel_for(number_rhs, number_parallel_threads_local, [&](int count_rhs) {		
 			doublecomplex* rhs;
 			int overall_size;
@@ -1105,7 +1149,7 @@ for(int count_solutions=0;count_solutions<number_solutions;count_solutions++)
 ///next iterations
 
 
-number_parallel_threads_local=preferrable_number_threads_linalg(number_solutions, spatial_size*spatial_size*spatial_size);
+number_parallel_threads_local=preferrable_number_threads_linalg(number_solutions,2LL* spatial_size*spatial_size*spatial_size);
 parallel_for(number_solutions, number_parallel_threads_local, [&](int count_solutions) {
 
 int current_K=lat->Nt/delta_array[lat->number_schur_iterations];
@@ -1178,20 +1222,20 @@ if(_flag_exp_H==0)
 	free(delta_array);
 
 };
-
-void schur_propagators1_wrapper(fermionic_determinant_base* lat, complex_square_dense_matrix* propagators, int* time_slices, int number_solutions )
+template <class matrix_type, class vector_type>
+void stabilization_schur<matrix_type, vector_type>::schur_propagators1_wrapper( complex_square_dense_matrix* propagators, int* time_slices, int number_solutions )
 {
     if(_flag_exp_H==1)
     {
-	schur_calc_propagators1_using_matrixes<complex_square_dense_matrix, complex_vector_dense>(lat,propagators, time_slices, number_solutions);
+	schur_calc_propagators1_using_matrixes(propagators, time_slices, number_solutions);
     }
     if(_flag_exp_H==0)
     {;
 	//placeholder for speedup using sparse matrixes
     }
 };
-
-void schur_propagators1_all_non_iterative(fermionic_determinant_base* lat, complex_square_dense_matrix* propagators)//calculations of 1-shift propagators in all time slices (for exact computation of fermionic force)
+template <class matrix_type, class vector_type>
+void stabilization_schur<matrix_type, vector_type>::schur_propagators1_all_non_iterative( complex_square_dense_matrix* propagators)//calculations of 1-shift propagators in all time slices (for exact computation of fermionic force)
 {
     int count_t=0;
 	{
@@ -1199,14 +1243,14 @@ void schur_propagators1_all_non_iterative(fermionic_determinant_base* lat, compl
 	    {
 		int number[1];
 		number[0]=count_t;
-		schur_propagators1_wrapper(lat,propagators, number, 1);
+		schur_propagators1_wrapper(propagators, number, 1);
 	    }
 	}
 };
 
-
+template <class matrix_type, class vector_type>
 //goves diagonal propagators at the timeslices after the exp(-delta H). Example: time=0 means that it is propagator between exp(-delta H) and exp(fields_0)
-void schur_propagators0_wrapper(fermionic_determinant_base* lat, complex_square_dense_matrix* propagators, int* time_slices, int number_solutions, bool flag_prepared )
+void stabilization_schur<matrix_type, vector_type>::schur_propagators0_wrapper(complex_square_dense_matrix* propagators, int* time_slices, int number_solutions, bool flag_prepared )
 {//flag_prepared=true means that non-diagonal blocks are already prepared in propagators
 //standart calculation of non-diagonal propagators
 
@@ -1214,11 +1258,11 @@ void schur_propagators0_wrapper(fermionic_determinant_base* lat, complex_square_
     {
 	if(_flag_exp_H==1)
 	{
-	    schur_calc_propagators1_using_matrixes<complex_square_dense_matrix, complex_vector_dense>(lat,propagators, time_slices, number_solutions);
+	    schur_calc_propagators1_using_matrixes(propagators, time_slices, number_solutions);
 	}
 	if(_flag_exp_H==0)
 	{;
-	  //  schur_calc_propagators1_using_matrixes<complex_square_sparse_matrix, complex_vector_gsl>(lat,propagators, time_slices, number_solutions);
+	  //  schur_calc_propagators1_using_matrixes<complex_square_sparse_matrix, complex_vector_gsl>(propagators, time_slices, number_solutions);
 	}
     }
 //now calculation of diagonal blocks
@@ -1237,14 +1281,14 @@ void schur_propagators0_wrapper(fermionic_determinant_base* lat, complex_square_
     }
 
 };
-
+template <class matrix_type, class vector_type>
 //goves diagonal propagators at the timeslices after the exp(fields).  Example: time=0 means that it is propagator after exp(fields_0)
-void schur_propagators0_after_fields_wrapper(fermionic_determinant_base* lat, complex_square_dense_matrix* propagators, int* time_slices, int number_solutions )
+void stabilization_schur<matrix_type, vector_type>::schur_propagators0_after_fields_wrapper( complex_square_dense_matrix* propagators, int* time_slices, int number_solutions )
 {
 //standart calculation of non-diagonal propagators
     if(_flag_exp_H==1)
     {
-	schur_calc_propagators1_using_matrixes<complex_square_dense_matrix, complex_vector_dense>(lat,propagators, time_slices, number_solutions);
+	schur_calc_propagators1_using_matrixes(propagators, time_slices, number_solutions);
     }
     if(_flag_exp_H==0)
     {;
@@ -1267,10 +1311,10 @@ void schur_propagators0_after_fields_wrapper(fermionic_determinant_base* lat, co
 };
 
 
-
+template <class matrix_type, class vector_type>
 //TODO rewrite as template for sparse matrixes (need conversion dense->sparse for propagator matrixes)
 //here the time should be "physical"  0,1,2....lat->Nt/2
-void schur_propagators1_iterative(fermionic_determinant_base* lat, complex_square_dense_matrix* propagators, int time_init, int time_fin)
+void stabilization_schur<matrix_type, vector_type>::schur_propagators1_iterative(complex_square_dense_matrix* propagators, int time_init, int time_fin)
 //calculations of 1-shift propagators in all time slices time_init+1... time_fin
 {//time_init - hubbard time, time_fin - also, both in the interval 0 ... lat->Nt/2-1
 //propagators at tim_init should be already calculated
@@ -1302,8 +1346,8 @@ void schur_propagators1_iterative(fermionic_determinant_base* lat, complex_squar
 
 
 
-
-void schur_propagators1_all(fermionic_determinant_base* lat, complex_square_dense_matrix* propagators )//calculations of 1-shift propagators in all time slices (for exact computation of fermionic force)
+template <class matrix_type, class vector_type>
+void stabilization_schur<matrix_type, vector_type>::schur_propagators1_all( complex_square_dense_matrix* propagators )//calculations of 1-shift propagators in all time slices (for exact computation of fermionic force)
 {
 	omp_set_max_active_levels(1);
     int count_block=0;
@@ -1327,13 +1371,13 @@ void schur_propagators1_all(fermionic_determinant_base* lat, complex_square_dens
 	    initial_times[count_block]=initial_times[count_block-1]+maxrange/2;
 	}
 
-    schur_propagators1_wrapper(lat,propagators, initial_times, number_of_blocks);
+    schur_propagators1_wrapper(propagators, initial_times, number_of_blocks);
 	omp_set_max_active_levels(1);
 
-	int number_parallel_threads_local=preferrable_number_threads_linalg(number_of_blocks,maxrange*spatial_size*spatial_size*spatial_size);
+	int number_parallel_threads_local=preferrable_number_threads_linalg(number_of_blocks,2LL*maxrange*spatial_size*spatial_size*spatial_size);
 	parallel_for(number_of_blocks, number_parallel_threads_local, [&](int  count_block) 
 	{
-		schur_propagators1_iterative(lat, propagators, initial_times[count_block], initial_times[count_block]+maxrange/2-1);
+		schur_propagators1_iterative( propagators, initial_times[count_block], initial_times[count_block]+maxrange/2-1);
 	});
 
 	free(initial_times);
@@ -1341,15 +1385,15 @@ void schur_propagators1_all(fermionic_determinant_base* lat, complex_square_dens
 };
 
 
-
-void schur_propagators0_all(fermionic_determinant_base* lat, complex_square_dense_matrix* propagators )//calculations of 0-shift propagators in all time slices (for exact computation of fermionic force)
+template <class matrix_type, class vector_type>
+void stabilization_schur<matrix_type, vector_type>::schur_propagators0_all( complex_square_dense_matrix* propagators )//calculations of 0-shift propagators in all time slices (for exact computation of fermionic force)
 {
-	schur_propagators1_all(lat, propagators );
+	schur_propagators1_all( propagators );
 	//conversion into shift - 0 propagators
 	int    spatial_size=lat->Nxy2;
 
 	omp_set_max_active_levels(1);
-	int number_parallel_threads_local=preferrable_number_threads_linalg(lat->Nt/2,spatial_size*spatial_size*spatial_size);
+	int number_parallel_threads_local=preferrable_number_threads_linalg(lat->Nt/2,2LL*spatial_size*spatial_size*spatial_size);
 	parallel_for(lat->Nt/2, number_parallel_threads_local, [&](int  count_solutions) 
 	{
 		lat->interaction_h_product(&(propagators[count_solutions]),count_solutions, &(propagators[count_solutions]));

@@ -17,15 +17,15 @@ N_cond_temperature
 cond_temperature_factor
 2.0
 thermalization_length
-1000
+5000
 analysis_interval
 100
 tempering_interval
 10
 total_statistics
-1000
+5000
 int N_display_omega_points
-150
+200
 omega_max_display
 10.0
 actor_multiplication_current
@@ -37,6 +37,6 @@ omega_int_limit_SP
 force_sum_rule
 0
 error_tolerance
-0.3
+-0.3
 flag_only_positive_conductivity
 1

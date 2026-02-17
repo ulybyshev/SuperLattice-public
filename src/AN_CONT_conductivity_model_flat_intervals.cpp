@@ -329,3 +329,8 @@
 	}
 
 
+
+	void conductivity_model_flat_intervals::save_for_restart(FILE* file_to_save)
+	{;}
+	void conductivity_model_flat_intervals::restore_from_storage(FILE* file_to_restore)
+	{;}

@@ -17,6 +17,7 @@ public:
 	//for the updates (to return to old values)
 	int index_updated_parameter;
 	double stored_parameter_value;
+	double global_rescaling=1.0; //to maintain the sum rule;
 	/////////
 
 	int* indexes_varying_parameters;
@@ -50,6 +51,10 @@ public:
 	bool parameter_limits();//returns false if any variable  parameter is outside its bounds
 	void print(FILE* current_log_file, double* current_correlator=NULL);
 	void print_string(FILE* current_log_file, double* current_correlator=NULL);
+
+	
+	void save_for_restart(FILE* file_to_save);
+	void restore_from_storage(FILE* file_to_restore);
 
 };
 

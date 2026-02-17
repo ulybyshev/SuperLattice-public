@@ -1,6 +1,8 @@
 #include "QMC/qmc_openmp.h"
 #include "constants.h"
 
+int _N_max_solutions_in_batch=8;
+
 void block_parameters_linalg(long int size, int number_threads, int thread_index, int* block_start, int* block_end)
 {
     int block_size=size/number_threads;

@@ -28,12 +28,33 @@ public:
     void create_zero_object( bool* success_flag=NULL);
     ~Wick_term();   
     void export_to_file(FILE* file_out); 
-    complex return_complex_factor();
+    
+   
+inline complex return_complex_factor() noexcept
+{
+   return complex(constant_factor.re, constant_factor.im);
+}
+inline bool time_index1(const int& row_number) noexcept
+{
+    return time_indexes[row_number];
+}
 
-    bool time_index1(int row_number);
-    bool time_index2(int column_number);
-    int GF_index1(int row_number);
-    int GF_index2(int column_number);
+inline bool time_index2(const int& column_number) noexcept
+{
+    return time_indexes[det_size+column_number];
+}
+
+inline int GF_index1(const int& row_number) noexcept
+{
+    return GF_indexes[row_number];
+}
+
+inline  int GF_index2(const int& column_number) noexcept
+{
+    return GF_indexes[det_size+column_number];
+}
+
+
 };
 
 //information about full wick decomposition for 

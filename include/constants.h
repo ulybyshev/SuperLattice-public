@@ -4,6 +4,7 @@
 #define   __SL_CONSTANTS
 
 extern bool _dry_run;
+extern bool _executable_QMC_projection;//should be turned true in QMC and projection routine to select the mandatory command line options
 
 extern char _log_output_directory[1024];
 extern char _geometry_description_file[1024];
@@ -15,7 +16,7 @@ extern bool _test_geometry;
 extern bool _compute_eigenvalues;
 extern bool _compute_eigenstates;
 
-extern int _input_error_code;
+extern int _input_error_code; //==0 if everything is OK, negative in case of log directory error (no log file can be created, error code output with printf), positive if log file can be created, but some error happened
 extern double _energy_limit_min;
 extern double _energy_limit_max;
 extern double _alpha_limit_min;
@@ -120,13 +121,21 @@ extern int _QMC_corr_skip_blocks;//All time-displaced correlators can in princip
 extern int _QMC_no_sign;//if true, both sign-full and sign-less data procesings are provided in QMC run
 extern bool _QMC_nondiag_corr1;//if true, compute spin and sublattice-nodiagonal single electron correlations ( false by default)
 //extern double _QMC_max_runtime;//maximum runtime in seconds for QMC calculation; if -1, no time limit is enforced (default: -1)
-
+extern bool _HDF5_output;//bindata output in hdf5 format
 
 //for kinetic theory
 extern bool _flag_kinetic_theory;//if true - switch to kinetic theory calculation
 // for lattice defined in general geometry and hopping files and potentials defined using QMC potentials 
 
 
+//for analytical continuation - command line parameters
+extern bool _executable_an_cont;//should be turned true in analytical continuation routine to select the mandatory command line options
+extern char _an_cont_correlator_file[1024];//input file for correlator
+extern bool _an_cont_flag_substraction; //true if there is correlator to subtract
+extern char _an_cont_subtract_correlator_file[1024];//input for correaltor to subtract
+extern char _an_cont_parameters_file[1024];//parameters file
+extern bool _an_cont_flag_checkpoint;//true if launch from already thermalized configurations
+extern char _an_cont_checkpoint_file[1024];//checkpoint file if start fro already thermalized configurations
 
 
 const double _spin_symmetry_precision=1.0e-10;

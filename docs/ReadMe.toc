@@ -1,0 +1,18 @@
+\contentsline {section}{\hspace {1.5em}Introduction}{1}{}
+\tocdepth@munge 
+\tocdepth@restore 
+\contentsline {section}{\numberline {I}Description of Hamiltonian}{2}{}
+\contentsline {subsection}{\numberline {A}\textbf {General notation.}}{2}{}
+\contentsline {subsection}{\numberline {B}\textbf {Hoppings.}}{2}{}
+\contentsline {subsection}{\numberline {C}\textbf {Interactions.}}{3}{}
+\contentsline {subsection}{\numberline {D}\textbf {Example.}}{5}{}
+\contentsline {section}{\numberline {II}Description of observables}{7}{}
+\contentsline {subsection}{\numberline {A}Single-particle correlation function }{7}{}
+\contentsline {subsection}{\numberline {B}Regular two-particle correlators}{8}{}
+\contentsline {subsection}{\numberline {C}General two-particle correlators}{9}{}
+\contentsline {subsection}{\numberline {D}Two-particle spatial correlation functions}{11}{}
+\contentsline {subsection}{\numberline {E}Observables on the basis of operator expressions}{11}{}
+\contentsline {section}{\numberline {III}Launching the code in QMC regime}{13}{}
+\contentsline {subsection}{\numberline {A}Launching QMC}{13}{}
+\contentsline {subsection}{\numberline {B}Postprocessing: statistical averaging}{13}{}
+\contentsline {subsection}{\numberline {C}Postprocessing: analytical continuation}{14}{}

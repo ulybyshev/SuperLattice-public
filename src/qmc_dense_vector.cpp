@@ -5,18 +5,12 @@
 	complex_vector_dense::complex_vector_dense(int size_in)
 	{
 	    size=size_in;
-	    element=new double [2*size];
-	    int i;
-	    for(i=0;i<2*size;i++)
-	    {
-		element[i]=0.0;
-	    }
-
+	    element= (double*) calloc(2*size, sizeof(double));
 	}
 	complex_vector_dense::complex_vector_dense(const complex_vector_dense &A)
 	{
 	    size=A.size;
-	    element=new double [2*size];
+	    element=(double*) calloc(2*size, sizeof(double));
 	    int i;
 	    for(i=0;i<2*size;i++)
 	    {
@@ -28,9 +22,9 @@ complex_vector_dense& complex_vector_dense::operator=(const complex_vector_dense
 {
 	if(this != &source)
 	{
-	    delete[] element;
+	   free(element);
 		size=source.size;
-	    element=new double [2*size];
+	     element=(double*) calloc(2*size, sizeof(double));
 	    int i;
 	    for(i=0;i<2*size;i++)
 	    {
@@ -42,18 +36,13 @@ complex_vector_dense& complex_vector_dense::operator=(const complex_vector_dense
 
 	complex_vector_dense::~complex_vector_dense()
 	{
-	    delete[] element;
+	   free(element);
 	}
 	void complex_vector_dense::format(int size_in)
 	{
-	    delete[] element;
+	    free(element);
 	    size=size_in;
-	    element=new double [2*size];
-	    int i;
-	    for(i=0;i<2*size;i++)
-	    {
-		element[i]=0.0;
-	    }
+	    element=(double*) calloc(2*size, sizeof(double));
 	}
 
 	void complex_vector_dense::set_element(int i, double  element_in)
@@ -149,11 +138,8 @@ complex_vector_dense& complex_vector_dense::operator=(const complex_vector_dense
 	//set_zero
 	void complex_vector_dense::set_zero()
 	{
-	    int i=0;
-	    for(i=0;i<size;i++)
-	    {
-		this->set_element(i,0.0);
-	    }
+		free(element);
+	    element=(double*) calloc(2*size, sizeof(double));
 	}
 
 

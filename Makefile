@@ -13,8 +13,8 @@ OPTIONS_OMP:=$(USE_OPENMP)
 
 #debug option: for debugging - openMP option should be turned off, debug option should be -g and optimization option should be -O0
 DEBUG_OPTION:=
-#optimization option (must be -O0 for debug)
-OPTIMIZATION_OPTION:=-O3
+#optimization option (must be -O2 for debug)
+OPTIMIZATION_OPTION:=-O3  -march=native -ffast-math -fno-math-errno
 
 #to be defined by user: path to GNU GSL library
 GNU_GSL_DIR:=$(SUPERLATTICE_PATH)/lib/gsl-install
@@ -44,7 +44,12 @@ SUPERLU_LIB:=$(SUPERLU_DIR)/lib/libsuperlu_mt_OPENMP.a  -lgfortran $(SUPERLU_BLA
 endif
 
 SUPERLU_INCLUDE:=-I$(SUPERLU_DIR)/SRC 
-OPTIONAL_FUNCTIONS:=-D __QMC_USAGE 
+
+ifeq ("$(HDF5_COMPILE)", "yes")
+OPTIONAL_FUNCTIONS:=-D __QMC_USAGE -D __HDF5_USAGE
+else
+OPTIONAL_FUNCTIONS:=-D __QMC_USAGE
+endif
 
 ifeq ($(OPTIONS_OMP), $(USE_OPENMP))
 OPENMP_OPTION:=-fopenmp -D __OPENMP_USAGE 
@@ -67,7 +72,7 @@ endif
 endif
 
 #LIBRARIES 
-LIB:=$(GNU_GSL_DIR)/lib/libgsl.a   $(SUPERLU_LIB)   $(GNU_GSL_DIR)/lib/libgslcblas.a   -lm  
+LIB:=$(GNU_GSL_DIR)/lib/libgsl.a   $(SUPERLU_LIB)   $(GNU_GSL_DIR)/lib/libgslcblas.a   -lm  $(HDF5_LIB)
 
 #Optimization (-O1, -O2 or -O3) and openMP (openMP is needed for superLU in any case)
 ifeq ($(COMPILERS), $(GNU_COMPILER))

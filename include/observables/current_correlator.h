@@ -33,6 +33,8 @@ public:
 
 	static int object_count;
 
+	bool local_spin_symmetry;
+
 	FILE* current_log_file;
 
 	gsl_vector* spectrum;

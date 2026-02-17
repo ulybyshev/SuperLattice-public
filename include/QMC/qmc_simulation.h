@@ -3,6 +3,7 @@
 #include "QMC/qmc_lattice.h"
 #include "QMC/qmc_observables.h"
 #include "QMC/schur_solver.h"
+#include "QMC/qmc_output.h"
 #include <variant>
 #ifdef   __QMC_USAGE
 //#define __DEBUG_OUTPUT
@@ -65,7 +66,9 @@ void set_update_type(T value)
 }
 FILE* file_for_import=NULL;//source for import of configurations (==NULL if no import)
 
-qmc_simulation(int N_sweeps_in, qmc_lattice_base* LAT_QMC_in);
+qmc_output_setup* current_output_setup;
+
+qmc_simulation(int N_sweeps_in, qmc_lattice_base* LAT_QMC_in,  qmc_output_setup* current_output_setup_in=NULL);
 
 ~qmc_simulation();
 
@@ -74,6 +77,8 @@ qmc_simulation(int N_sweeps_in, qmc_lattice_base* LAT_QMC_in);
 //TODO create input for the construction of the updates combining differente types of updates for different fields
 //returns acceptance rate
 double one_bin();
+
+int output(int count_bins=0);//general routine for output which chooses between text and HDF5
 
 private:
 
@@ -101,6 +106,19 @@ double STlocal_sweep(STlocal_update_type* types_of_updates, complex_square_dense
 //preparation of time displaced propagator for the computation of observables
 int compute_time_displaced_GF(complex_square_dense_matrix_float**propagators_time_displaced, int time0, bool flag_inverse);
 //flag_inverse==true means inverted Euclidean delta_time in time displaced propagator
+
+int output_text(int count_bins);//output of processed data in text files
+
+void set_output_properties( qmc_output_setup* current_output_setup_in=NULL);
+
+#ifdef   __HDF5_USAGE
+int output_hdf5(int bin_number);//output of processed data in text files
+#endif
+
+//data structure for the stabilization
+//TODO standardize an interface to stablization, so that qmc_simulation can be a template for different stabilization types
+stabilization_schur <complex_square_dense_matrix, complex_vector_dense>* STAB_current; //separate for eaxh fermionic determinant
+
 
 };
 

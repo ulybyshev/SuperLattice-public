@@ -18,90 +18,92 @@ public:
 		im=par2;
 	}
 	
-	complex_template<T> operator = (complex_template<T> A)
-	{
-		 re=A.re;
-		 im=A.im;
-		return complex_template<T>(re,im);
-	}
-	complex_template<T> operator = (T A)
-	{
-		 re=A;
-		 im=0.0;
-		return complex_template<T>(re,im);
-	}
+	inline complex_template<T>&
+    operator=(const complex_template<T>& other) noexcept
+    {
+        re = other.re;
+        im = other.im;
+        return *this;
+    }
+	inline complex_template<T>&
+    operator=(const T& other) noexcept
+    {
+        re = other;
+        im = 0.0;
+        return *this;
+    }
 
-	bool operator ==(complex_template<T> A)
+	inline bool operator ==(const  complex_template<T>& A) noexcept
 	{
 		if ( re==A.re &&  im==A.im)
 			return true;
 		else
 			return false;
 	}
-	complex_template<T> operator-()
+	inline complex_template<T> operator-() noexcept
 	{
 		return complex_template<T>(-re,-im);
 	}
 
-	complex_template<T> operator~()
+	inline complex_template<T> operator~() noexcept
 	{
 		return complex_template<T> (re,-im);
 	}
-	complex_template<T> operator +(complex_template<T> A)
+	inline complex_template<T> operator +(const complex_template<T>& A) noexcept
 	{
 		return complex_template<T>( re+A.re, im+A.im);
 	}
 
-	complex_template<T> operator -(complex_template<T> A)
+	inline complex_template<T> operator -(const complex_template<T>& A) noexcept
 	{
 		return complex_template<T>( re-A.re, im-A.im);
 	}
 
-	complex_template<T> operator *(complex_template<T> A)
+	inline complex_template<T> operator *(const complex_template<T>& A)noexcept
 	{
 		return complex_template<T>( re*A.re- im*A.im, re*A.im+ im*A.re);
 	}
 
-	complex_template<T> operator /(complex_template<T> A)
+	inline complex_template<T> operator /(const complex_template<T>& A) noexcept
 	{
 		return complex_template<T>(( re*A.re+ im*A.im)/(A.re*A.re+A.im*A.im),(- re*A.im+ im*A.re)/(A.re*A.re+A.im*A.im));
 	}
 
 
-	friend complex_template<T> operator +(T par,complex_template<T> A)
+	friend inline complex_template<T> operator +(T par,const complex_template<T>& A) noexcept
 	{
 	return complex_template<T>(par+A.re,A.im);
 	}
 	
-	friend complex_template<T> operator -(T par,complex_template<T> A)
+	friend inline  complex_template<T> operator -(T par,const complex_template<T>& A) noexcept
 	{
 		return complex_template<T>(par-A.re,-A.im);
 	}
-	friend complex_template<T> operator *(T par,complex_template<T> A)
+	friend inline  complex_template<T> operator *(T par,const complex_template<T>& A) noexcept
 	{
 	return complex_template<T>(par*A.re,par*A.im);
 	}
-	friend complex_template<T> operator /(T par,complex_template<T> A)
+	friend  inline complex_template<T> operator /(T par,const complex_template<T>& A) noexcept
 	{
 		return complex_template<T>((par*A.re)/(A.re*A.re+A.im*A.im),(-par*A.im)/(A.re*A.re+A.im*A.im));
 	}
-	friend complex_template<T> operator +(complex_template<T> A,T par)
+	friend inline  complex_template<T> operator +(const complex_template<T>& A,T par) noexcept
 	{
 		return complex_template<T>(par+A.re,A.im);
 	}
 	
 	
-	friend complex_template<T> operator -(complex_template<T> A,T par)
+	friend  inline complex_template<T> operator -(const complex_template<T>& A,T par) noexcept
 	{
 		return complex_template<T>(A.re-par,A.im);
 	}
 
-	friend complex_template<T> operator *(complex_template<T> A,T par)
+	friend  inline complex_template<T> operator *(const complex_template<T>& A,T par) noexcept
 	{
 		return complex_template<T>(par*A.re,par*A.im);
 	}
 
-	friend complex_template<T> operator /(complex_template<T> A,T par)
+	friend  inline complex_template<T> operator /(const complex_template<T>& A,T par) noexcept
 	{
 		return complex_template<T>(A.re/par,A.im/par);
 	}
@@ -109,32 +111,38 @@ public:
 
 using complex = complex_template<double>;
 
+
 template <typename T>
-complex_template<T> exp(complex_template<T> x)
+inline complex_template<T>exp(const complex_template<T>& x)
 {
-	return exp(x.re)*(cos(x.im)+sin(x.im)*complex_template<T>(0.0,1.0));
+ 	T s, c;
+    __builtin_sincos(x.im, &s, &c);   // one call instead of sin+cos
+
+    T er = std::exp(x.re);
+
+    return complex_template<T>(er * c, er * s);
 }
 
 template <typename T>
-T fabs(complex_template<T> A)
+inline T fabs(const complex_template<T>& A)
 {
 	return sqrt(A.re*A.re+A.im*A.im);
 }
 
 template <typename T>
-T fabs2(complex_template<T> A)
+inline T fabs2(const complex_template<T>& A)
 {
 	return A.re*A.re+A.im*A.im;
 }
 
 template <typename T>
-T real(complex_template<T> A)
+inline T real(const complex_template<T>& A)
 {
   return A.re;
 }
 
 template <typename T>
-T phase (complex_template<T> A)
+inline T phase (const complex_template<T>& A)
 {
     T result=0.0;
     if(A.re>0)
@@ -158,7 +166,7 @@ T phase (complex_template<T> A)
 }
 
 template <typename T>
-complex_template<T> sqrt_c(T A)
+inline complex_template<T> sqrt_c (const T& A)
 {
 		if(A>0.0)
 			return complex_template<T>(sqrt(A),0.0);

@@ -19,5 +19,4 @@ nohup   $SUPERLATTICE_PATH/build/bin/superlat	-test_geometry							\
 						-QMC_corr1 							\
 						-observables_k_values		./K_list.txt			\
 						-QMC_corrR 	./plasmon_spinon_correlator.txt			\
-						-QMC_eq_corr    ./D_wave_structure_factors.txt			
-						
+						-QMC_eq_corr    ./D_wave_structure_factors.txt									

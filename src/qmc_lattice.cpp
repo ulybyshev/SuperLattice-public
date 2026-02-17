@@ -841,7 +841,7 @@ complex  qmc_lattice<cont_field_type1, cont_field_type2>::bosonic_c2_action(bool
 	}
 
 	#ifdef __OPENMP_USAGE
-	int number_parallel_threads_local=preferrable_number_threads_linalg(Nt, bosonic_action_matrix.size*bosonic_action_matrix.size);
+	int number_parallel_threads_local=preferrable_number_threads_linalg(Nt, 2LL*bosonic_action_matrix.size*bosonic_action_matrix.size);
 	#endif
 
 	#ifdef __OPENMP_USAGE

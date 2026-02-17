@@ -157,9 +157,10 @@
 			}
 			else
 			{
+				current_correlator[count_euclidean_time]*=global_rescaling;
 				double current_omega=this->conductivity_parameters[index_updated_parameter-1];
 
-				double current_C=this->conductivity_parameters[index_updated_parameter];
+				double current_C=this->conductivity_parameters[index_updated_parameter]-(global_rescaling-1.0)*stored_parameter_value;
 				double old_C=stored_parameter_value;
 
 				current_correlator[count_euclidean_time] += (current_C-old_C) * (GK_kernel_ptr->kernel_lookup(count_euclidean_time, current_omega));
@@ -184,12 +185,12 @@ void SP_model_delta_functions::update_variable(int index_for_update, unsigned in
 
     if(force_sum_rule && this->indexes_varying_parameters[index_for_update]%2==1) 
     {//correlection of all other coefficients in front of delta functions
-        double rescaling_alpha=(constant_sum_rule-new_value)/(constant_sum_rule-old_value);
+       global_rescaling=(constant_sum_rule-new_value)/(constant_sum_rule-old_value);
         for(int count_parameter=1; count_parameter<number_parameters; count_parameter+=2)
 		{
             if(count_parameter==this->indexes_varying_parameters[index_for_update])
                 continue;
-            this->conductivity_parameters[count_parameter]*=rescaling_alpha;
+            this->conductivity_parameters[count_parameter]*=global_rescaling;
         }
     }
 }
@@ -210,12 +211,12 @@ void SP_model_delta_functions::return_back_variable(int index_for_update)
 
     if(force_sum_rule && parameter_index%2==1) 
     {//correlection of all other coefficients in front of delta functions
-        double rescaling_alpha=(constant_sum_rule-new_value)/(constant_sum_rule-old_value);
+       global_rescaling=(constant_sum_rule-new_value)/(constant_sum_rule-old_value);
         for(int count_parameter=1; count_parameter<number_parameters; count_parameter+=2)
 		{
             if(count_parameter==parameter_index)
                 continue;
-            this->conductivity_parameters[count_parameter]*=rescaling_alpha;
+            this->conductivity_parameters[count_parameter]*=global_rescaling;
         }
     }
 }
@@ -342,3 +343,49 @@ double SP_model_delta_functions::control_sum_rule()
 	}
 
 
+
+
+	void SP_model_delta_functions::save_for_restart(FILE* file_to_save)
+	{
+	
+		fprintf(file_to_save, "\n\n%d\t%d\n", number_parameters, number_varying_parameters);
+		fprintf(file_to_save, "\n%d\t%.15le\t%.15le\n", index_updated_parameter, stored_parameter_value, global_rescaling);
+
+		for(int count_p=0; count_p<number_parameters; count_p++)
+		{
+			fprintf(file_to_save, "%.15le\t%.15le\n", conductivity_parameters[count_p], conductivity_initial_parameters[count_p]);
+			if(count_p<number_varying_parameters)
+			{
+				fprintf(file_to_save, "%d\t%.15le\t%.15le\n", indexes_varying_parameters[count_p], min_values[count_p], max_values[count_p]);
+			}
+		}
+
+	}
+	void SP_model_delta_functions::restore_from_storage(FILE* file_to_restore)
+	{
+		fscanf(file_to_restore, "%d%d", &number_parameters, &number_varying_parameters);
+
+		delete[] conductivity_parameters;
+		delete[] conductivity_initial_parameters;
+		delete[] min_values;
+		delete[] max_values;
+		delete[] indexes_varying_parameters;
+
+		fscanf(file_to_restore, "%d%le%le", &index_updated_parameter, &stored_parameter_value, &global_rescaling);
+
+
+		conductivity_parameters=new double[number_parameters];
+		conductivity_initial_parameters=new double[number_parameters];
+		indexes_varying_parameters=new int[number_varying_parameters];
+		min_values=new double[number_varying_parameters];
+		max_values=new double[number_varying_parameters];
+
+		for(int count_p=0; count_p<number_parameters; count_p++)
+		{
+			fscanf(file_to_restore, "%le%le", &(conductivity_parameters[count_p]), &(conductivity_initial_parameters[count_p]));
+			if(count_p<number_varying_parameters)
+			{
+				fscanf(file_to_restore, "%d%le%le", &(indexes_varying_parameters[count_p]), &(min_values[count_p]), &(max_values[count_p]));
+			}
+		}
+	}

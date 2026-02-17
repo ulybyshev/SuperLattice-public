@@ -9,6 +9,7 @@ current_correlator::current_correlator(general_lattice* Plat_in, double beta_in)
 	Plat=Plat_in;
 	beta=beta_in;
 	flag_data_prepared=false;
+	local_spin_symmetry=false;
 	char filename[1024];
 	sprintf(filename, "current_correlator_log%d.txt", object_count);
 	current_log_file=fopen_my(filename, "w");
@@ -46,17 +47,90 @@ bool current_correlator::prepare_for_computation(int index_pair) //prepares euge
 		flag_data_prepared=false;
 		return false;
 	}
-	if(Plat->spin_symmetry_detection())
-	{//TODO for now works only in spin symmetrical case: takes into account only spin -up spin-up  part of the input
 
-		matrix_size=Plat->total_number_orbitals-Plat->number_vacancies; //we need only spin-up Hamiltonian
+	//definition of the spin symmetry
+	if(!Plat->spin_symmetry_detection())
+	{
+		local_spin_symmetry=false;
+		fprintf(current_log_file, "Non-spin-symmetrical Hamiltonian\n");
+	}
+	else
+	{
+		local_spin_symmetry=true;
+		//checking spin symmetry of current matrixes
+		for( int operator_index=0; operator_index<2; operator_index++)
+		{
+			irregular_2el_operator* P_opA;
+			int number_current_linksA;
+			if(operator_index==0)
+			{
+				P_opA=&(TB_operators_observables.irreg_time_obs_op_list[TB_operators_observables.corr_irreg_op1_list[index_pair]]);
+				number_current_linksA=P_opA->link_list.size();
+			}
+			else
+			{
+				P_opA=&(TB_operators_observables.irreg_time_obs_op_list[TB_operators_observables.corr_irreg_op2_list[index_pair]]);
+				number_current_linksA=P_opA->link_list.size();
+			}
+
+			for(int count_link=0;count_link<number_current_linksA;count_link++)
+			{
+				if(Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index1_full].spin != Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index2_full].spin)
+				{
+					local_spin_symmetry=false;
+					fprintf(current_log_file, "Hopping between spins in current\n");
+					break;
+				}
+				else
+				{
+					local_spin_symmetry=false;
+					for(int count_link1=0;count_link1<number_current_linksA;count_link1++)
+					{
+						if( Plat->array_of_spin_orbitals[P_opA->link_list[count_link1].index1_full] % Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index1_full]
+							&& Plat->array_of_spin_orbitals[P_opA->link_list[count_link1].index2_full] % Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index2_full]
+							&& Plat->array_of_spin_orbitals[P_opA->link_list[count_link1].index1_full].spin!=Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index1_full].spin
+							&& Plat->array_of_spin_orbitals[P_opA->link_list[count_link1].index2_full].spin!=Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index2_full].spin
+							&& fabs(P_opA->link_list[count_link].J - P_opA->link_list[count_link1].J)<_TOLERANCE_ZERO_HOPPING)
+						{
+							local_spin_symmetry=true;
+						}
+					}
+					if(!local_spin_symmetry)
+					{
+						fprintf(current_log_file, "Different hoppings in spin and spin down sectors in current\n");
+						break;					
+					}
+				}
+			
+			}
+		}
+	}
+	fprintf(current_log_file, "\nlocal_spin_symmetry %d\n", local_spin_symmetry);fflush(current_log_file);
+
+	{
+		if(local_spin_symmetry)
+		{
+			matrix_size=Plat->total_number_orbitals-Plat->number_vacancies; //we need only spin-up Hamiltonian
+		}
+		else
+		{
+			matrix_size=2*(Plat->total_number_orbitals-Plat->number_vacancies); 
+		}
 		fprintf(current_log_file, "matrix_size=%d\n", matrix_size);fflush(current_log_file);
 		current_matrixA=gsl_matrix_complex_calloc(matrix_size, matrix_size);
 		current_matrixB=gsl_matrix_complex_calloc(matrix_size, matrix_size);
 		wavefunctions=gsl_matrix_complex_calloc(matrix_size, matrix_size);
 		spectrum=gsl_vector_calloc(matrix_size);
 
-		Plat->spin_up_wavefunctions (wavefunctions, spectrum);
+		if(local_spin_symmetry)
+		{
+			Plat->spin_up_wavefunctions (wavefunctions, spectrum);
+		}
+		else
+		{
+			gsl_matrix_complex_memcpy(wavefunctions, Plat->wavefunctions);
+			gsl_vector_memcpy(spectrum, Plat->spectrum);
+		}
 
 		fprintf(current_log_file, "\n++++++++++++++++\nspectrum:\n");
 		for(int count1=0;count1<matrix_size;count1++)
@@ -64,7 +138,7 @@ bool current_correlator::prepare_for_computation(int index_pair) //prepares euge
 			fprintf(current_log_file, "%.15le\n", gsl_vector_get(spectrum, count1));
 		}
 
-		fprintf(current_log_file, "\n++++++++++++++++\nTwo lowest spin up wavefunctions:\n#X\tY\tZ\tWF1\tWF2\n");
+		fprintf(current_log_file, "\n++++++++++++++++\nTwo lowest wavefunctions:\n#X\tY\tZ\tWF1\tWF2\n");
 		for(int count1=0;count1<matrix_size;count1++)
 		{
 			complex wf1=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,count1,0)), 
@@ -144,12 +218,12 @@ bool current_correlator::prepare_for_computation(int index_pair) //prepares euge
 
 		    	
 				//TODO remove for other types of spin symmetries
-				if(!(Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index1_full].spin) ||  !(Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index1_full].spin))
+				if(local_spin_symmetry && (!(Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index1_full].spin) ||  !(Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index2_full].spin)))
 				{
 					fprintf(current_log_file, "A op: Non equal spins OR both spins down\n");fflush(current_log_file);
 					continue;
 				}
-				if((Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index1_full].vacancy) ||  (Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index1_full].vacancy))
+				if((Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index1_full].vacancy) ||  (Plat->array_of_spin_orbitals[P_opA->link_list[count_link].index2_full].vacancy))
 				{
 					fprintf(current_log_file, "A op: one of sites is vacant\n");fflush(current_log_file);
 					continue;
@@ -193,7 +267,7 @@ bool current_correlator::prepare_for_computation(int index_pair) //prepares euge
 				for(int count_link=0;count_link<number_current_linksB;count_link++)
 				{
 
-					if(!(Plat->array_of_spin_orbitals[P_opB->link_list[count_link].index1_full].spin) ||  !(Plat->array_of_spin_orbitals[P_opB->link_list[count_link].index1_full].spin))
+					if(local_spin_symmetry && (!(Plat->array_of_spin_orbitals[P_opB->link_list[count_link].index1_full].spin) ||  !(Plat->array_of_spin_orbitals[P_opB->link_list[count_link].index1_full].spin)))
 					{
 						fprintf(current_log_file, "B op: Non equal spins OR both spins down\n");fflush(current_log_file);
 						continue;
@@ -299,10 +373,6 @@ bool current_correlator::prepare_for_computation(int index_pair) //prepares euge
 			fclose(current_output_fileB);		
 		}
 	}
-	else
-	{
-		flag_data_prepared=false;
-	}
 	return flag_data_prepared;
 }
 
@@ -338,7 +408,7 @@ void current_correlator::correlator_output(int N_points, FILE* file_out)//output
 	complex* correlator_connected =new complex[N_points];
 
 
-		int number_parallel_threads_local=preferrable_number_threads_linalg(N_points, N_Ja_elements*N_Jb_elements);
+		int number_parallel_threads_local=preferrable_number_threads_linalg(N_points,2LL* N_Ja_elements*N_Jb_elements);
 		parallel_for(N_points, number_parallel_threads_local, [&](int time_index) {		
 
 		double euclidean_time=delta_t*(double)time_index;
@@ -386,10 +456,12 @@ void current_correlator::correlator_output(int N_points, FILE* file_out)//output
 			}
 
 		}
-		//SPIN SYMMETRY IS ASSUMED - FINAL RESULT IS MULTIPLIED BY 2
-		correlator_connected[time_index]=2.0*correlator_connected[time_index];
-		correlator_disconnected[time_index]=2.0*correlator_disconnected[time_index];
-
+		if(local_spin_symmetry)
+		{
+			//SPIN SYMMETRY IS ASSUMED - FINAL RESULT IS MULTIPLIED BY 2
+			correlator_connected[time_index]=2.0*correlator_connected[time_index];
+			correlator_disconnected[time_index]=2.0*correlator_disconnected[time_index];
+		}
 	
 	});
 
@@ -481,7 +553,7 @@ void current_correlator::conductivity_output(int N_intervals, FILE* file_out_com
 	{ 
 		fprintf(current_log_file, "#E_count=%d out of %d \n", count_E1, matrix_size);fflush(current_log_file);
 	
-		int number_parallel_threads_local=preferrable_number_threads_linalg(matrix_size, matrix_size*N_Ja_elements*N_Jb_elements);
+		int number_parallel_threads_local=preferrable_number_threads_linalg(matrix_size,2LL* matrix_size*N_Ja_elements*N_Jb_elements);
 		parallel_for(matrix_size, number_parallel_threads_local, [&](int count_E2) {		
 		
 		A_coef[count_E1][count_E2]=0.0;
@@ -595,8 +667,13 @@ void current_correlator::conductivity_output(int N_intervals, FILE* file_out_com
 	for(long int count_unique=0; count_unique<N_unique;count_unique++)
 	{
 		double global_omega_value=omega_unique[count_unique];
-		//SPIN SYMMETRY IS ASSUMED, SO THE FINAL RESULT IS MULTIPLIED BY 2
-		C_unique[count_unique]=2.0*C_unique[count_unique];//IMPORTANT:  NORMALIZATION ACCORDING TO NUMBER OF LINKS IN JA (THE FIRST OPERATOR IN CORRELATOR)
+		if(local_spin_symmetry)
+		{
+			//SPIN SYMMETRY IS ASSUMED, SO THE FINAL RESULT IS MULTIPLIED BY 2
+			C_unique[count_unique]=2.0*C_unique[count_unique];
+		}
+
+		//IMPORTANT:  NORMALIZATION ACCORDING TO NUMBER OF LINKS IN JA (THE FIRST OPERATOR IN CORRELATOR)
 		int count_omega=(int)(floor(global_omega_value/interval_width)+0.001);
 		if(count_omega>N_intervals-1)
 			count_omega=N_intervals-1;

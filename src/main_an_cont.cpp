@@ -5,6 +5,8 @@
 #include <omp.h>
 #include "complex.h"
 #include "QMC/errors.h"
+#include "constants.h"
+#include "input_output.h"
 #include "AN_CONT/conductivity_models.h"
 #include "AN_CONT/conductivity_model_free.h"
 #include "AN_CONT/single_particle_spectral.h"
@@ -13,12 +15,6 @@
 #define SKIP_REMAINING_CHARS(file) SKIP_COMMENT_LINE(file)
 
 #define _OPENMP_THREADS_AN_CONT  8
-
-//analytical continuation 
-//command run: 1th parameter: filename of the parameters file;  2nd: logs_directory; 3th: input file with correlator
-//optional 4th parameter - base correlator which is subtracted from the initial one
-//file format for the current:
-//index(ignored) correlator error
 
 
 //parameters file:
@@ -112,7 +108,7 @@ public:
 	double* sigma_lower_confidence_output;
 	double* sigma_upper_confidence_output;
 
-	observ_data* spectral_func_array;
+	int N_stat;
 	spectral_func_values(int Ndata);
 	~spectral_func_values();
 	void format(int Ndata);
@@ -127,45 +123,51 @@ public:
 
 	spectral_func_values::spectral_func_values(int Ndata=1)
 	{
+		N_stat=Ndata;
 		number_points=N_display_omega_points;
 		omega_array=new double[number_points];
-		spectral_func_array=new observ_data[number_points];
-		for(int count_point=0; count_point<number_points; count_point++)
-		{
-			spectral_func_array[count_point].format(Ndata);	
-		}
+
 		sigma_values_output=new double[number_points];
 		sigma_variance_output=new double[number_points];
 		sigma_lower_confidence_output=new double[number_points];
 		sigma_upper_confidence_output=new double[number_points];
+		for(int count_point=0; count_point<number_points; count_point++)
+		{
+			sigma_values_output[count_point]=0.0;
+			sigma_variance_output[count_point]=0.0;
+			sigma_lower_confidence_output[count_point]=0.0;
+			sigma_upper_confidence_output[count_point]=0.0;
+		}
 		set_omega_values();
 	}
 	void spectral_func_values::format(int Ndata)
 	{
 		delete[] omega_array;
-		delete[] spectral_func_array;
 		delete[] sigma_values_output;
 		delete[] sigma_variance_output;
 		delete[] sigma_lower_confidence_output;
 		delete[] sigma_upper_confidence_output;
 
+		N_stat=Ndata;
 		number_points=N_display_omega_points;
 		omega_array=new double[number_points];
-		spectral_func_array=new observ_data[number_points];
-		for(int count_point=0; count_point<number_points; count_point++)
-		{
-			spectral_func_array[count_point].format(Ndata);	
-		}
+
 		sigma_values_output=new double[number_points];
 		sigma_variance_output=new double[number_points];
 		sigma_lower_confidence_output=new double[number_points];
 		sigma_upper_confidence_output=new double[number_points];
+		for(int count_point=0; count_point<number_points; count_point++)
+		{
+			sigma_values_output[count_point]=0.0;
+			sigma_variance_output[count_point]=0.0;
+			sigma_lower_confidence_output[count_point]=0.0;
+			sigma_upper_confidence_output[count_point]=0.0;
+		}
 		set_omega_values();
 	}
 	spectral_func_values::~spectral_func_values()
 	{
 		delete[] omega_array;
-		delete[] spectral_func_array;
 		delete[] sigma_values_output;
 		delete[] sigma_variance_output;
 		delete[] sigma_lower_confidence_output;
@@ -202,19 +204,11 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
  long int block_end= (current_thread!=_OPENMP_THREADS_AN_CONT-1) ? (current_thread+1)*(number_points/_OPENMP_THREADS_AN_CONT) : number_points;
 		for(int count_point=block_start; count_point<block_end; count_point++)
 		{
-			spectral_func_array[count_point].error_average_calc();
-			complex lower_factor=0.0, upper_factor=0.0;
-			int   res=spectral_func_array[count_point].factor_increase_error(N_streams_binning, &lower_factor, &upper_factor);
-			if(res==0)
-			{
-				lower_factor=complex(1.0,1.0);
-				upper_factor=complex(1.0,1.0);
-			}
-	
-			sigma_values_output[count_point]=spectral_func_array[count_point].average.re;
-			sigma_variance_output[count_point]=spectral_func_array[count_point].error.re;
-			sigma_lower_confidence_output[count_point]=spectral_func_array[count_point].error.re*lower_factor.re;
-			sigma_upper_confidence_output[count_point]=spectral_func_array[count_point].error.re*upper_factor.re;
+			sigma_values_output[count_point]/=(double)N_stat;
+			sigma_variance_output[count_point]/=(double)N_stat;
+			sigma_variance_output[count_point]=sqrt((sigma_variance_output[count_point] - sigma_values_output[count_point]*sigma_values_output[count_point] )/(double)N_stat);
+			sigma_lower_confidence_output[count_point]=sigma_values_output[count_point] - sigma_variance_output[count_point];
+			sigma_upper_confidence_output[count_point]=sigma_values_output[count_point] + sigma_variance_output[count_point];
 		}
 }
 	}
@@ -250,13 +244,11 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			{
 				sigma_value_average+=(actions_data[count_temperature].average.re-actions_data[count_temperature+1].average.re)*temperature_spectral_functions[count_temperature].sigma_values_output[count_point];
 				sigma_variance_average+=pow((actions_data[count_temperature].average.re-actions_data[count_temperature+1].average.re)*temperature_spectral_functions[count_temperature].sigma_variance_output[count_point],2.0);
-				sigma_lower_conf_average+=pow((actions_data[count_temperature].average.re-actions_data[count_temperature+1].average.re)*temperature_spectral_functions[count_temperature].sigma_lower_confidence_output[count_point],2.0);
-				sigma_upper_conf_average+=pow((actions_data[count_temperature].average.re-actions_data[count_temperature+1].average.re)*temperature_spectral_functions[count_temperature].sigma_upper_confidence_output[count_point],2.0);
 			}
 			sigma_value_average/=(actions_data[starting_temperature_index].average.re-actions_data[N_temperatures-1].average.re);
 			sigma_variance_average=sqrt(sigma_variance_average)/(actions_data[starting_temperature_index].average.re-actions_data[N_temperatures-1].average.re);
-			sigma_lower_conf_average=sqrt(sigma_lower_conf_average)/(actions_data[starting_temperature_index].average.re-actions_data[N_temperatures-1].average.re);
-			sigma_upper_conf_average=sqrt(sigma_upper_conf_average)/(actions_data[starting_temperature_index].average.re-actions_data[N_temperatures-1].average.re);
+			sigma_lower_conf_average=sigma_value_average-sigma_variance_average;
+			sigma_upper_conf_average=sigma_value_average+sigma_variance_average;
 
 				fprintf(file_out, "%.15le\t%.15le\t%.15le\t%.15le\t%.15le\n", temperature_spectral_functions[0].omega_array[count_point], 
 					sigma_value_average, sigma_variance_average, 
@@ -279,11 +271,12 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 		{
 			 delta_omega=2.0*omega_max_display/(double)(N_display_omega_points);
 		}
-		if(data_index<pVal->spectral_func_array[0].N_conf)
 		{
 			for(int count_point=0; count_point<pVal->number_points; count_point++)
 			{
-				pVal->spectral_func_array[count_point].data[data_index]=cond->value(pVal->omega_array[count_point]-0.5*delta_omega,pVal->omega_array[count_point]+0.5*delta_omega);
+				double value_to_add=cond->value(pVal->omega_array[count_point]-0.5*delta_omega,pVal->omega_array[count_point]+0.5*delta_omega);
+				pVal->sigma_values_output[count_point]+=value_to_add;
+				pVal->sigma_variance_output[count_point]+=value_to_add*value_to_add;
 			}
 		}
 	}
@@ -363,6 +356,29 @@ void spectral_func_model_from_correlator(double* current_correlator,double* erro
 	    acceptance_count_normal[count_stream]=new double[N_cond_temperature];
 	    acceptance_count_exchange[count_stream]=new double[N_cond_temperature];
 	}
+
+	if(_an_cont_flag_checkpoint)
+	{
+			FILE* file_checkpoint=fopen(_an_cont_checkpoint_file, "r");
+			if(file_checkpoint!=NULL)
+			{
+				fprintf(current_log_file, "Input from checkpoint\n");fflush(current_log_file);
+				for(int count_stream=0; count_stream<N_streams_cond; count_stream++)
+	    		{
+				for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)//normal updates
+				{
+					cond_current[count_stream][count_temperature].restore_from_storage(file_checkpoint);
+				}
+				}
+				fclose(file_checkpoint);
+			}
+			else
+			{
+				fprintf(current_log_file, "checkpoint not found: fallback to usual initialization\n");fflush(current_log_file);
+
+			}
+	}
+
 
 	for(int count_stream=0; count_stream<N_streams_cond; count_stream++)
 	{
@@ -454,7 +470,7 @@ void spectral_func_model_from_correlator(double* current_correlator,double* erro
 	for(int count_thread=0; count_thread<_OPENMP_THREADS_AN_CONT; count_thread++)
 	{
 	    thread_seed[count_thread]=global_seed+943*count_thread;
-    	}
+    }
 
 
 	for(unsigned long int count_update=0; count_update<thermalization_length+total_statistics; count_update++)
@@ -624,6 +640,23 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 
 	if(count_update!=0 && count_update%analysis_interval==0)
 	{
+		//creating a checkpoint to start simulation from 
+		{
+			char file_checkpoint_name[1000];
+ 			sprintf(file_checkpoint_name, "%s/checkpoint.txt",log_dir);
+			FILE* file_checkpoint=fopen(file_checkpoint_name, "w");
+			for(int count_stream=0; count_stream<N_streams_cond; count_stream++)
+	    	{
+			for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)//normal updates
+			{
+				cond_current[count_stream][count_temperature].save_for_restart(file_checkpoint);
+			}
+			}
+			fclose(file_checkpoint);
+		}
+	
+
+
 		//this is output of actions to keep track of thermalization
 	    fprintf(file_out_actions, "%ld\t", count_update);
 	    for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
@@ -796,8 +829,6 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 	}
 
 
-
-
  	if(log_dir!=NULL)
  	{
 		for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
@@ -912,6 +943,10 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 				int count_sigma5=0;
 				for(int t_index=0; t_index<Nt_intervals_half; t_index++)
 				{
+					if(force_sum_rule && t_index==0 && model_index==10)
+					{
+						count_sigma1++;count_sigma3++;count_sigma5++; continue;
+					}
 					if( fabs(current_correlator_reconstructed_full[count_temperature][t_index] - current_correlator[t_index])< error_correlator[t_index]*error_min)
 					{
 						count_sigma1++;count_sigma3++; count_sigma5++;
@@ -974,7 +1009,7 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			fclose(file_out);
 		}
 		//output of the final averaged spectral fucntion only if the peak in the second derivative is found
-		if(sigma1_threshold>0 && sigma1_threshold<N_cond_temperature-2)
+		if(sigma1_threshold>=0 && sigma1_threshold<N_cond_temperature-2)
 		{
 			char filename[1000];
 			sprintf(filename, "%s/averaged_analytical_cont_spectral_func_sigma1_threshold.txt",log_dir);
@@ -983,7 +1018,7 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			   print_spectral_func_average(file_out,storage_cond_values,full_action_averages, temperatures, sigma1_threshold, N_cond_temperature );
 			fclose(file_out);
 		}
-		if( sigma3_threshold>0 &&  sigma3_threshold<N_cond_temperature-2)
+		if( sigma3_threshold>=0 &&  sigma3_threshold<N_cond_temperature-2)
 		{
 			char filename[1000];
 			sprintf(filename, "%s/averaged_analytical_cont_spectral_func_sigma3_threshold.txt",log_dir);
@@ -992,7 +1027,7 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			   print_spectral_func_average(file_out,storage_cond_values,full_action_averages, temperatures, sigma3_threshold, N_cond_temperature );
 			fclose(file_out);
 		}
-		if(sigma5_threshold>0 && sigma5_threshold<N_cond_temperature-2)
+		if(sigma5_threshold>=0 && sigma5_threshold<N_cond_temperature-2)
 		{
 			char filename[1000];
 			sprintf(filename, "%s/averaged_analytical_cont_spectral_func_sigma5_threshold.txt",log_dir);
@@ -1060,48 +1095,64 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 }	
 
 
+//safe reading of single parameter
+template <typename par_type>
+bool single_parameter_input(FILE* file_in, const char* spec, par_type& parameter)
+{
+	char line[1024];
+	SKIP_COMMENT_LINE(file_in);
+	if(fgets(line, sizeof(line), file_in))
+	{
+		 int n = sscanf(line, spec, &parameter);
+		 if(n==1)
+		 	return true;
+		else
+			return false;
+	}
+	return false;
+}
 
 
 
-//command run: 1th parameter: filename of the parameters file;  2nd: logs_directory; 3th: input file with correlator
-//optional 4th parameter - base correlator which is subtracted from the initial one
+//command line options: see the list of options in input-output.cpp
 int main(int argc, char ** argv)
 {
-	if(! (argc==4  || argc==5))
+	_executable_an_cont=true;
+	FILE* log_file;
+	if(!initialization(argc, argv, "analytical_continuation_model_log.txt",&log_file))
 	{
-		printf("Wrong number of parameters, argc=%d\n", argc);
+		if(log_file!=NULL)
+			fclose(log_file);
 		return 1;
 	}
+
 	int Nt_intervals_initial;
-	
-	char logs_directory[1000];
-	sprintf(logs_directory, "%s", argv[2]);
+
 
 	int Nt_intervals_estimate=0;
 	//input of parameters
 	{
-	    char input_file_name[1000];
-	    sprintf(input_file_name,"%s", argv[1]);
-	    FILE* input_file=fopen(input_file_name, "r");
+	    FILE* input_file=fopen(_an_cont_parameters_file, "r");
 	    int res_scanf;    
 
+		if(!single_parameter_input(input_file, "%d", flag_symmetrization ))
+			return 1;
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d", &flag_symmetrization   );
-	    SKIP_REMAINING_CHARS(input_file);
-
-		SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d", &flag_ignore_zero  );
-	    SKIP_REMAINING_CHARS(input_file);
+		
+	   	if(!single_parameter_input(input_file, "%d", flag_ignore_zero  ))
+			return 1;
+	 
 
 
-		SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%le", &beta  );
-	    SKIP_REMAINING_CHARS(input_file);
+		
+	   	if(!single_parameter_input(input_file, "%le", beta  ))
+			return 1;
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d", &Nt_intervals_initial);
-	    SKIP_REMAINING_CHARS(input_file);
+
+	 
+	   	if(!single_parameter_input(input_file, "%d", Nt_intervals_initial))
+			return 1;
+
 
 		delta_euclidean_time=beta/(double)Nt_intervals_initial;
 		if(flag_symmetrization)
@@ -1120,84 +1171,98 @@ int main(int argc, char ** argv)
 			Nt_intervals_estimate--;
 		
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d", &model_index   );
-	    SKIP_REMAINING_CHARS(input_file);
+	  
+	   	if(!single_parameter_input(input_file, "%d", model_index   ))
+			return 1;
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d", &N_streams_cond   );
-	    SKIP_REMAINING_CHARS(input_file);
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%le", &cond_temperature_start   );
-	    SKIP_REMAINING_CHARS(input_file);
+	 
+	   	if(!single_parameter_input(input_file, "%d", N_streams_cond   ))
+			return 1;
+	
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d",  &N_cond_temperature   );
-	    SKIP_REMAINING_CHARS(input_file);
+	  
+	   	if(!single_parameter_input(input_file, "%le", cond_temperature_start   ))
+			return 1;
+	    
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%le", &cond_temperature_factor   );
-	    SKIP_REMAINING_CHARS(input_file);
+	    
+	   	if(!single_parameter_input(input_file, "%d",  N_cond_temperature   ))
+			return 1;
+	    
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%ld", &thermalization_length   );
-	    SKIP_REMAINING_CHARS(input_file);
+	    
+	   	if(!single_parameter_input(input_file, "%le", cond_temperature_factor   ))
+			return 1;
+	    
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%ld", &analysis_interval   );
-	    SKIP_REMAINING_CHARS(input_file);
+	   
+	   	if(!single_parameter_input(input_file, "%ld", thermalization_length   ))
+			return 1;
+	 
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%ld", &tempering_interval   );
-	    SKIP_REMAINING_CHARS(input_file);
+	  
+	   	if(!single_parameter_input(input_file, "%ld", analysis_interval   ))
+			return 1;
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%ld", &total_statistics   );
-	    SKIP_REMAINING_CHARS(input_file);
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d",  &N_display_omega_points   );
-	    SKIP_REMAINING_CHARS(input_file);
+	    
+	   	if(!single_parameter_input(input_file, "%ld", tempering_interval   ))
+			return 1;
+	
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%le", &omega_max_display   );
+	  
+	   	if(!single_parameter_input(input_file, "%ld", total_statistics   ))
+			return 1;
+	
+
+	   
+	   	if(!single_parameter_input(input_file, "%d",  N_display_omega_points   ))
+			return 1;
+	
+
+	
+	   	if(!single_parameter_input(input_file, "%le", omega_max_display   ))
+			return 1;
 		omega_max_display =fabs(omega_max_display );
-	    SKIP_REMAINING_CHARS(input_file);
+	 
 
-	    SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%le", &factor_multiplication_current   );
-	    SKIP_REMAINING_CHARS(input_file);
+	  
+	    if(!single_parameter_input(input_file, "%le", factor_multiplication_current   ))
+			return 1;
+	 
 
-		SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d",  &N_SP_delta_functions_omega);
-	    SKIP_REMAINING_CHARS(input_file);
+		
+	   	if(!single_parameter_input(input_file, "%d",  N_SP_delta_functions_omega))
+			return 1;
+	
 
-		SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%le", &omega_int_limit_SP);
+	   	if(!single_parameter_input(input_file, "%le", omega_int_limit_SP))
+			return 1;
 		omega_int_limit_SP=fabs(omega_int_limit_SP); 
-	    SKIP_REMAINING_CHARS(input_file);
+	
 
-		SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d", &force_sum_rule);
-	    SKIP_REMAINING_CHARS(input_file);
+		
+	    if(!single_parameter_input(input_file, "%d", force_sum_rule))
+			return 1;
+	
 
-		SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%le", &relative_error_tolerance);
-	    SKIP_REMAINING_CHARS(input_file);
+	
+	    if(!single_parameter_input(input_file, "%le", relative_error_tolerance))
+			return 1;
+	
 
-		SKIP_COMMENT_LINE(input_file);
-	    res_scanf=fscanf(input_file, "%d", &flag_only_positive_conductivity);
-	    SKIP_REMAINING_CHARS(input_file);
+	
+	    if(!single_parameter_input(input_file, "%d", flag_only_positive_conductivity))
+			return 1;
+	
 
 	    fclose(input_file);
 	    
 	}
 
 
-	char log_file_name[1000];
-	sprintf(log_file_name,"%s/analytical_continuation_model_log.txt", logs_directory);
-	FILE* log_file=fopen(log_file_name, "w");
+	
 	global_seed =(time(NULL))%(10000);
 	fprintf(log_file, "global_seed=%u\n", global_seed);
 	srand (global_seed);
@@ -1234,18 +1299,18 @@ int main(int argc, char ** argv)
 
 
 	}
-    	fflush(log_file);
+    fflush(log_file);
 
-	fprintf(log_file, "input correlator=%s\nbeta=%.15le\nNt=%d\n\n", argv[3], beta, Nt_intervals_initial);
+	fprintf(log_file, "input correlator=%s\nbeta=%.15le\nNt=%d\n\n", _an_cont_correlator_file, beta, Nt_intervals_initial);
 	std::vector<double> error_symmetrical_array;
 	std::vector<double> correlator_symmetrical_array;
  	fflush(log_file);
 	{//input correlator data
-		FILE* file_in=fopen(argv[3], "r");
+		FILE* file_in=fopen(_an_cont_correlator_file, "r");
 		FILE* file_in_base;
-		if(argc==5)
+		if(_an_cont_flag_substraction)
 		{
-		    file_in_base=fopen(argv[4], "r");
+		    file_in_base=fopen(_an_cont_subtract_correlator_file, "r");
 		}
 		double* correlator_initial=new double[Nt_intervals_initial];
 		double* error_initial=new double[Nt_intervals_initial];
@@ -1258,7 +1323,7 @@ int main(int argc, char ** argv)
 			{
 				fprintf(log_file, "Number of lines in the input correlator file is less than expected\n");fflush(log_file); return 1;
 			}
-			if(argc==5)
+			if(_an_cont_flag_substraction)
 			{
 			    res_scanf=fscanf(file_in_base, "%le%le%le", &buffer, &base_value, &base_error);
 				if(res_scanf<3)
@@ -1270,7 +1335,7 @@ int main(int argc, char ** argv)
 			}
 
 		}
-		if(argc==5)
+		if(_an_cont_flag_substraction)
 		    fclose(file_in_base);
 
 		fclose(file_in);
@@ -1411,15 +1476,15 @@ int main(int argc, char ** argv)
 		global_GK_kernel.format(kernel_conductivity, log_file);
 	
 	if(model_index==0)
-	    spectral_func_model_from_correlator<conductivity_model_delta_functions>(correlator_symmetrical,error_symmetrical ,log_file, logs_directory);
+	    spectral_func_model_from_correlator<conductivity_model_delta_functions>(correlator_symmetrical,error_symmetrical ,log_file,_log_output_directory);
 	else if(model_index==1)
-	    spectral_func_model_from_correlator<conductivity_model_flat_intervals>(correlator_symmetrical,error_symmetrical ,log_file, logs_directory);
+	    spectral_func_model_from_correlator<conductivity_model_flat_intervals>(correlator_symmetrical,error_symmetrical ,log_file,_log_output_directory);
 	else if(model_index==2)
-	    spectral_func_model_from_correlator<conductivity_model_linear_intervals>(correlator_symmetrical, error_symmetrical,log_file, logs_directory);
+	    spectral_func_model_from_correlator<conductivity_model_linear_intervals>(correlator_symmetrical, error_symmetrical,log_file,_log_output_directory);
 	else if(model_index==3)
-	    spectral_func_model_from_correlator<conductivity_model_linear_intervals_extended>(correlator_symmetrical, error_symmetrical,log_file, logs_directory);
+	    spectral_func_model_from_correlator<conductivity_model_linear_intervals_extended>(correlator_symmetrical, error_symmetrical,log_file, _log_output_directory);
 	else if(model_index==10)
-	    spectral_func_model_from_correlator<SP_model_delta_functions>(correlator_symmetrical,error_symmetrical ,log_file, logs_directory);
+	    spectral_func_model_from_correlator<SP_model_delta_functions>(correlator_symmetrical,error_symmetrical ,log_file, _log_output_directory);
 
 
 	fprintf(log_file, "End configuration for conductivity:\n");fflush(log_file);

@@ -290,4 +290,47 @@ double conductivity_model_delta_functions::control_sum_rule()
 		}
 	}
 
+	void conductivity_model_delta_functions::save_for_restart(FILE* file_to_save)
+	{
+	
+		fprintf(file_to_save, "\n\n%d\t%d\n", number_parameters, number_varying_parameters);
+		fprintf(file_to_save, "\n%d\t%.15le\n", index_updated_parameter, stored_parameter_value);
 
+		for(int count_p=0; count_p<number_parameters; count_p++)
+		{
+			fprintf(file_to_save, "%.15le\t%.15le\n", conductivity_parameters[count_p], conductivity_initial_parameters[count_p]);
+			if(count_p<number_varying_parameters)
+			{
+				fprintf(file_to_save, "%d\t%.15le\t%.15le\n", indexes_varying_parameters[count_p], min_values[count_p], max_values[count_p]);
+			}
+		}
+
+	}
+	void conductivity_model_delta_functions::restore_from_storage(FILE* file_to_restore)
+	{
+		fscanf(file_to_restore, "%d%d", &number_parameters, &number_varying_parameters);
+
+		delete[] conductivity_parameters;
+		delete[] conductivity_initial_parameters;
+		delete[] min_values;
+		delete[] max_values;
+		delete[] indexes_varying_parameters;
+
+		fscanf(file_to_restore, "%d%le", &index_updated_parameter, &stored_parameter_value);
+
+
+		conductivity_parameters=new double[number_parameters];
+		conductivity_initial_parameters=new double[number_parameters];
+		indexes_varying_parameters=new int[number_varying_parameters];
+		min_values=new double[number_varying_parameters];
+		max_values=new double[number_varying_parameters];
+
+		for(int count_p=0; count_p<number_parameters; count_p++)
+		{
+			fscanf(file_to_restore, "%le%le", &(conductivity_parameters[count_p]), &(conductivity_initial_parameters[count_p]));
+			if(count_p<number_varying_parameters)
+			{
+				fscanf(file_to_restore, "%d%le%le", &(indexes_varying_parameters[count_p]), &(min_values[count_p]), &(max_values[count_p]));
+			}
+		}
+	}

@@ -10,7 +10,9 @@ COMPILE_SUPERLU="no"
 COMPILE_GSL="no"
 INSTALL_BLAS="no"
 INIT="no"
-USER_BLAS="-Wl,--no-as-needed -lmkl_intel_lp64 -lmkl_sequential -lmkl_core  -lm -ldl"
+HDF5_COMPILE="no"
+USER_BLAS=""
+HDF5_LIB=""
 
 ORIGINAL_USER_BLAS="$USER_BLAS"
 
@@ -21,12 +23,13 @@ print_help() {
     echo "  -c                   Enable compiling both libraries (GSL and SuperLU_MT) (default: no)"
     echo "  -cSLU                Enable compiling SuperLU_MT only (default: no)"
     echo "  -cGSL                Enable compiling GSL only (default: no)"
-    echo "  -l                   Enable installing BLAS (default: no)"
+    echo "  -l                   Enable installing BLAS & LAPACK (default: no)"
     echo "  -g <gcc>             Set GCC compiler (default: gcc-12)"
     echo "  -p <g++>             Set G++ compiler (default: g++-12)"
     echo "  -s <system>          Set system type, MAC or LINUX (default: MAC)"
-    echo "  -u <path>            Set user BLAS link (default: empty)"
+    echo "  -u <path>            Set user BLAS & LAPACK link (default: empty)"
     echo "  -i                   Run initialization script (default: no)"
+    echo "  -hdf5                Install with HDF5 output (default: no)"
     echo "  -h                   Display this help message"
 }
 
@@ -45,6 +48,7 @@ if [[ -n "$BASH_VERSION" ]]; then
             -s) SUPERLATTICE_SYSTEM="$2"; shift ;;
             -u) USER_BLAS="$2"; shift ;;
             -i) INIT="yes" ;;
+            -hdf5) HDF5_COMPILE="yes" ;;
             -h) print_help; return 0 ;;
             *) echo "Unknown option: $1" >&2; return 1 ;;
         esac
@@ -53,7 +57,7 @@ if [[ -n "$BASH_VERSION" ]]; then
 elif [[ -n "$ZSH_VERSION" ]]; then
     # Zsh: Use zparseopts
     zmodload zsh/zutil
-    zparseopts -D -E -F - c=compile_flag cSLU=superlu_flag cGSL=gsl_flag l=blas_flag g:=gcc_flag p:=gpp_flag s:=system_flag u:=user_blas_flag i=init_flag h=help_flag || { echo "Invalid option"; return 1; }
+    zparseopts -D -E -F - c=compile_flag cSLU=superlu_flag cGSL=gsl_flag l=blas_flag g:=gcc_flag p:=gpp_flag s:=system_flag u:=user_blas_flag i=init_flag hdf5=hdf5_flag h=help_flag || { echo "Invalid option"; return 1; }
 
     if (( $#help_flag )); then
         print_help
@@ -69,6 +73,7 @@ elif [[ -n "$ZSH_VERSION" ]]; then
     if (( $#system_flag )); then SUPERLATTICE_SYSTEM="${system_flag[2]}"; fi
     if (( $#user_blas_flag )); then USER_BLAS="${user_blas_flag[2]}"; fi
     if (( $#init_flag )); then INIT="yes"; fi
+    if (( $#hdf5_flag )); then HDF5_COMPILE="yes"; fi
 else
     echo "Unsupported shell. This script supports Bash and Zsh only."
     return 1
@@ -77,6 +82,11 @@ fi
 # Override USER_BLAS if -l is specified
 if [ "$INSTALL_BLAS" = "yes" ]; then
     USER_BLAS=""
+fi
+
+# Override USER_BLAS if -l is specified
+if [ "$HDF5_COMPILE" = "yes" ]; then
+    HDF5_LIB="-lhdf5_serial_cpp -lhdf5_serial"
 fi
 
 # Persist USER_BLAS if it has changed
@@ -98,8 +108,8 @@ fi
 
 # Check if BLAS is required but not available
 if [ "$INSTALL_BLAS" = "no" ] && [ -z "$USER_BLAS" ]; then
-    if [ ! -f "$SUPERLATTICE_PATH/lib/blas-install/blas_GEN.a" ]; then
-        echo -e "\033[0;31mError: BLAS not found. You need to either specify a location for BLAS with the \"-u\" flag, or run \"source configure.sh\" with the \"-l\" flag to install BLAS.\033[0m"
+    if [ ! -f "$SUPERLATTICE_PATH/lib/lapack-3.12.1/liblapack.a" ]; then
+        echo -e "\033[0;31mError: BLAS & LAPACK not found. You need to either specify a location for BLAS & LAPACK with the \"-u\" flag, or run \"source configure.sh\" with the \"-l\" flag to install BLAS & LAPACK.\033[0m"
         return 1
     fi
 fi
@@ -125,13 +135,15 @@ export SUPERLATTICE_PATH
 export SUPERLATTICE_GCC
 export SUPERLATTICE_GPP
 export SUPERLATTICE_SYSTEM
+export HDF5_LIB
+export HDF5_COMPILE
 
 ####################################
 
 if [ "$INSTALL_BLAS" = "yes" ]; then
     do_build="no"
-    if [ -f "$SUPERLATTICE_PATH/lib/blas-install/blas_GEN.a" ]; then
-        printf "BLAS is already installed. Do you want to recompile BLAS? [y/n] "
+    if [ -f "$SUPERLATTICE_PATH/lib/lapack-3.12.1/liblapack.a" ]; then
+        printf "BLAS & LAPACK are already installed. Do you want to recompile BLAS & LAPACK? [y/n] "
         read response
         if [[ "$response" =~ ^[yY]$ ]]; then
             do_build="yes"
@@ -140,24 +152,21 @@ if [ "$INSTALL_BLAS" = "yes" ]; then
         do_build="yes"
     fi
     if [ "$do_build" = "yes" ]; then
-        \rm -rf $SUPERLATTICE_PATH/lib/BLAS-3.8.0 & wait
-        \rm -rf $SUPERLATTICE_PATH/lib/blas-install & wait
-        mkdir $SUPERLATTICE_PATH/lib/blas-install & wait 
         \cd $SUPERLATTICE_PATH/lib
         pwd
-        gunzip -c res/BLAS-3.8.0.tar.gz > BLAS-3.8.0.tar & wait
-        tar -xvf BLAS-3.8.0.tar & wait
-        \rm -rf BLAS-3.8.0.tar
-        cp res/blas_make.inc $SUPERLATTICE_PATH/lib/BLAS-3.8.0/make.inc & wait 
-        \cd $SUPERLATTICE_PATH/lib/BLAS-3.8.0
+        gunzip -c res/lapack-3.12.1.tar.gz > lapack-install.tar & wait
+        tar -xvf lapack-install.tar & wait
+        \rm -rf lapack-install.tar
+        \cd $SUPERLATTICE_PATH/lib/lapack-3.12.1
         make clean & wait
-        make all & wait
+        make blaslib & wait
+        make lapacklib & wait
     fi
-    export SUPERLAT_BLAS_LINK="$SUPERLATTICE_PATH/lib/blas-install/blas_GEN.a"
+    export SUPERLAT_BLAS_LINK="$SUPERLATTICE_PATH/lib/lapack-3.12.1/liblapack.a $SUPERLATTICE_PATH/lib/lapack-3.12.1/librefblas.a"
 fi
 
 if [ -z "$USER_BLAS" ]; then
-    export SUPERLAT_BLAS_LINK="$SUPERLATTICE_PATH/lib/blas-install/blas_GEN.a"
+    export SUPERLAT_BLAS_LINK="$SUPERLATTICE_PATH/lib/lapack-3.12.1/liblapack.a $SUPERLATTICE_PATH/lib/lapack-3.12.1/librefblas.a"
 else
     export SUPERLAT_BLAS_LINK="$USER_BLAS"
 fi

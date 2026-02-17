@@ -378,3 +378,8 @@
 	}
 
 
+
+	void conductivity_model_linear_intervals_extended::save_for_restart(FILE* file_to_save)
+	{;}
+	void conductivity_model_linear_intervals_extended::restore_from_storage(FILE* file_to_restore)
+	{;}
