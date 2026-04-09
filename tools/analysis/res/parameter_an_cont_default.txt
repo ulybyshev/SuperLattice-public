@@ -1,13 +1,13 @@
 flag_symmetrization
-1
+0
 flag_ignore_zero
 0
 beta
-4.0
+#BETA_VALUE#
 Nt_intervals_full
-64
+#NT#
 model_index
-0
+10
 N_streams_cond
 8
 cond_temperature_start
@@ -23,7 +23,7 @@ analysis_interval
 tempering_interval
 10
 total_statistics
-5000
+25000
 int N_display_omega_points
 200
 omega_max_display
@@ -40,3 +40,4 @@ error_tolerance
 -0.3
 flag_only_positive_conductivity
 1
+

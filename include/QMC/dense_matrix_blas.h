@@ -208,6 +208,9 @@ public:
 	complex log_determinant();
 	complex determinant();
 
+	//adding 10*tolerance values to all eigenvalues which are (by modulus) smaller than tolerance
+	void matrix_reg  ( double tolerance);
+
 	friend void matrix_copy(complex_square_dense_matrix* dest, complex_square_dense_matrix* source);
 	friend void matrix_plus (complex_square_dense_matrix* C, complex_square_dense_matrix* A,complex_square_dense_matrix* B);
 	friend void matrix_minus (complex_square_dense_matrix* C, complex_square_dense_matrix* A,complex_square_dense_matrix* B);

@@ -291,7 +291,7 @@ double deviation_action(double* current_correlator, double* error_correlator,spe
 	conductivity->corr_from_spectral_func_model(current_correlator_reconstructed);
 	for(int count_j=0; count_j<Nt_intervals_half; count_j++)
     {
-			if(force_sum_rule && !flag_ignore_zero && count_j==0)
+			if(force_sum_rule && !flag_ignore_zero && count_j==0)//in case of covariance matrix, the zero eigenvalue is automatically zero
 				continue;
        		delta_current+=(current_correlator_reconstructed[count_j]-current_correlator[count_j])*(current_correlator_reconstructed[count_j]-current_correlator[count_j])/(error_correlator[count_j]*error_correlator[count_j]);
     }
@@ -688,14 +688,30 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 			fprintf(file_out_correlators_current, "#Euclidean time index\tEuclidean time real\tcorrelator_initial\tcorrelator_initial_error\tcorrelaotrsT1...\n");
 			for(int t_index=0; t_index<Nt_intervals_half; t_index++)
 			{
-				fprintf(file_out_correlators_current, "%d\t%.15le\t%.15le\t%.15le\t", t_index,  euclidean_time(t_index),  current_correlator[t_index], error_correlator[t_index]*error_min);
+				double correlator_initial=0.0;
+				if(_an_use_full_covariance)
+					correlator_initial= global_cov_matrix.inverse_correlator_convertion(current_correlator, t_index);
+				else
+					correlator_initial= current_correlator[t_index];
+
+				
+				fprintf(file_out_correlators_current, "%d\t%.15le\t%.15le\t%.15le\t", t_index,  euclidean_time(t_index), correlator_initial, error_correlator[t_index]*error_min);
 				for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
 	    		{
-					fprintf(file_out_correlators_current, "%.15le\t", current_correlator_reconstructed[count_temperature][t_index]/(double)analysis_interval/(double)N_streams_cond);
-					current_correlator_reconstructed[count_temperature][t_index]=0.0;
+					double correlator_initial=0.0;
+					if(_an_use_full_covariance)
+						correlator_initial= global_cov_matrix.inverse_correlator_convertion(current_correlator_reconstructed[count_temperature],t_index);
+					else
+						correlator_initial= current_correlator_reconstructed[count_temperature][t_index];
+ 
+					fprintf(file_out_correlators_current, "%.15le\t", correlator_initial/(double)analysis_interval/(double)N_streams_cond);
+					
 				}
 				fprintf(file_out_correlators_current, "\n");fflush(file_out_correlators_current);
 			}
+			for(int t_index=0; t_index<Nt_intervals_half; t_index++)
+			for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
+				current_correlator_reconstructed[count_temperature][t_index]=0.0;
 			fclose(file_out_correlators_current);
 		}
 
@@ -925,15 +941,32 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 				fprintf(file_out_correlators_current, "#Euclidean time index\tEuclidean time real\tcorrelator_initial\tcorrelator_initial_error\tcorrelaotrsT1...\n");
 				for(int t_index=0; t_index<Nt_intervals_half; t_index++)
 				{
-					fprintf(file_out_correlators_current, "%d\t%.15le\t%.15le\t%.15le\t", t_index,  euclidean_time(t_index),  current_correlator[t_index], error_correlator[t_index]*error_min);
+					double correlator_initial=0.0;
+					if(_an_use_full_covariance)
+						correlator_initial= global_cov_matrix.inverse_correlator_convertion( current_correlator,t_index);
+					else
+						correlator_initial= current_correlator[t_index];
+
+					fprintf(file_out_correlators_current, "%d\t%.15le\t%.15le\t%.15le\t", t_index,  euclidean_time(t_index), correlator_initial, error_correlator[t_index]*error_min);
 					for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
 	    			{
-						current_correlator_reconstructed_full[count_temperature][t_index]*=1.0/(double)total_statistics/(double)N_streams_cond;
-						fprintf(file_out_correlators_current, "%.15le\t", current_correlator_reconstructed_full[count_temperature][t_index]);
+						double correlator_initial=0.0;
+						if(_an_use_full_covariance)
+							correlator_initial= global_cov_matrix.inverse_correlator_convertion(current_correlator_reconstructed_full[count_temperature],t_index);
+						else
+							correlator_initial= current_correlator_reconstructed_full[count_temperature][t_index];
+
+						correlator_initial*=1.0/(double)total_statistics/(double)N_streams_cond;
+						fprintf(file_out_correlators_current, "%.15le\t", correlator_initial);
+						
 					}
 					fprintf(file_out_correlators_current, "\n");fflush(file_out_correlators_current);
 				}
 				fclose(file_out_correlators_current);
+
+				for(int t_index=0; t_index<Nt_intervals_half; t_index++)
+				for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
+					current_correlator_reconstructed_full[count_temperature][t_index]*=1.0/(double)total_statistics/(double)N_streams_cond;
 			}
 
 			for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
@@ -1308,8 +1341,20 @@ int main(int argc, char ** argv)
 	{//input correlator data
 		FILE* file_in=fopen(_an_cont_correlator_file, "r");
 		FILE* file_in_base;
+
+		if(_an_use_full_covariance && !(model_index==0 || model_index==10) )
+		{
+			fprintf(log_file, "Covariance matrix will be ignored for model index other than 0 or 10\n");fflush(log_file); 
+			_an_use_full_covariance=false;
+		}
+
 		if(_an_cont_flag_substraction)
 		{
+			if(_an_use_full_covariance)
+			{
+				fprintf(log_file, "Covariance matrix will be ignored in presence of subtracted correlator, since cross-correlation is needed for correct execution\n");fflush(log_file); 
+				_an_use_full_covariance=false;
+			}
 		    file_in_base=fopen(_an_cont_subtract_correlator_file, "r");
 		}
 		double* correlator_initial=new double[Nt_intervals_initial];
@@ -1359,7 +1404,9 @@ int main(int argc, char ** argv)
 					{
 						correlator_symmetrical_array.push_back( current_corr);
 						error_symmetrical_array.push_back( current_err);
-						euclidena_time_array.push_back(delta_euclidean_time*(double)count_t_real);
+						euclidean_time_array.push_back(delta_euclidean_time*(double)count_t_real);
+
+						global_cov_matrix.correlator_map.push_back(index_map(count_t_real));
 					}
 				}
 				else
@@ -1372,7 +1419,9 @@ int main(int argc, char ** argv)
 						{
 							correlator_symmetrical_array.push_back( current_corr);
 							error_symmetrical_array.push_back( current_err);
-							euclidena_time_array.push_back(delta_euclidean_time*(double)count_t_real);
+							euclidean_time_array.push_back(delta_euclidean_time*(double)count_t_real);
+
+							global_cov_matrix.correlator_map.push_back(index_map(count_t_real,Nt_intervals_initial-count_t_real));
 						}
 					}
 				}
@@ -1401,7 +1450,9 @@ int main(int argc, char ** argv)
 					{
 						correlator_symmetrical_array.push_back( current_corr);
 						error_symmetrical_array.push_back( current_err);
-						euclidena_time_array.push_back(delta_euclidean_time*(double)count_t_real);
+						euclidean_time_array.push_back(delta_euclidean_time*(double)count_t_real);
+
+						global_cov_matrix.correlator_map.push_back(index_map(count_t_real));
 					}
 				}
 				count_t_symm++;
@@ -1447,6 +1498,18 @@ int main(int argc, char ** argv)
 		error_symmetrical[count_t]/=error_min;
 	}
 
+	//load of covariance matrix
+	if(_an_use_full_covariance)
+	{
+		fprintf(log_file, "error_min %.15le \n", error_min);
+		bool res=global_cov_matrix.read_covariance_matrix(_an_cont_covariance_file, log_file, Nt_intervals_initial,  error_min/factor_multiplication_current);
+		if(global_cov_matrix.covariance_matrix==NULL || !res)
+		{
+			fprintf(log_file, "Error while covariance matrix initialization\n"); fflush(log_file);
+			_an_use_full_covariance=false;
+		}
+	}
+
 
 	//sum rule
 	if( (flag_ignore_zero || !flag_symmetrization) && force_sum_rule)
@@ -1462,12 +1525,25 @@ int main(int argc, char ** argv)
 	}
 
 
-	fprintf(log_file, "Symmetrized correlator with rescaled error:\n");
+	fprintf(log_file, "Initial symmetrized correlator with rescaled error:\n");
 	for(int count_t=0; count_t<Nt_intervals_half; count_t++)
 	{
 		fprintf(log_file, "%d\t%.15le\t%.15le\t%.15le\n",count_t, euclidean_time(count_t), correlator_symmetrical[count_t], error_symmetrical[count_t]);fflush(log_file);
 	}
 	fflush(log_file);
+
+	if(_an_use_full_covariance)
+	{
+		global_cov_matrix.correlator_convertion( correlator_symmetrical, error_symmetrical);
+
+		fprintf(log_file, "Converted (according to covarance matrix) symmetrized correlator with rescaled error:\n");
+		for(int count_t=0; count_t<Nt_intervals_half; count_t++)
+		{
+			fprintf(log_file, "%d\t%.15le\t%.15le\n",count_t, correlator_symmetrical[count_t], error_symmetrical[count_t]);fflush(log_file);
+		}
+		fflush(log_file);
+	}
+
 	
 	// OPTIMIZATION: Initialize kernel lookup table 
 	if(model_index == 10)
@@ -1494,6 +1570,7 @@ int main(int argc, char ** argv)
 	delete[]correlator_symmetrical;
 	delete[]error_symmetrical;
 	fclose(log_file);
+
 	return 0;
 }
 

@@ -113,6 +113,7 @@ Quantum·Monte·Carlo·(QMC)·Options:
     -AC_subtract_corr     -  Euclidean correlator to subtract from the input one (filename should be provided, optional)
     -AC_parameters    - parameters file for analytical continuation (mandatory, filename must be provided)
     -AC_checkpoint    - to start from already thermalized configurations (optoinal, filename should be provided)
+    -AC_covariance    - full covariance matrix file for weighted chi-square calculation (optional, filename should be provided)
 
 
  */
@@ -1191,6 +1192,30 @@ if(_executable_an_cont)
     {
     	_an_cont_flag_checkpoint=false;
     }
+
+
+    if(option_exists(argv, argv+argc,"-AC_covariance"))
+    {
+	    char *N_string = option_parameter(argv, argv+argc, "-AC_covariance");
+	    if(!N_string) 
+	    {
+    	    printf("Error in reading  -AC_covariance parameter\n");
+    	    _an_use_full_covariance=false;
+            _input_error_code=908;
+            return false;
+	    }
+    	else 
+	    {
+             _an_use_full_covariance=true;
+	         sprintf(_an_cont_covariance_file,"%s",option_parameter( argv, argv+argc,"-AC_covariance"));
+	    }
+    }
+    else
+    {
+    	_an_use_full_covariance=false;
+    }
+
+
 }
 //analytical continuation
 ////////////////////////////////
@@ -1279,7 +1304,8 @@ std::vector<std::string> valid_options = {
 "-AC_input_corr",
 "-AC_subtract_corr",
 "-AC_parameters",
-"-AC_checkpoint"
+"-AC_checkpoint",
+"-AC_covariance"
 };
 
 for (int i = 1; i < argc; i++) {

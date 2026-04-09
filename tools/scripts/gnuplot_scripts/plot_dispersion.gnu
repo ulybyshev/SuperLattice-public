@@ -9,8 +9,8 @@ set palette defined (-5.5  "blue",     -5.25  "green",    -5.00  "orange",  -4.7
 set colorbox  default
 unset key
 set size ratio -1
-plot  [:][:]  "dispersion_high_res.txt" using ($1):($2):($20)  with points palette ps 0.4 pt 5,\
-"dispersion_lattice_points.txt" using ($1):($2)  with points pt 7  ps 0.1 lc rgb "black";
+plot  [:][:]  "dispersion_high_res.txt" using ($3):($4):($20)  with points palette ps 0.4 pt 5,\
+"dispersion_lattice_points.txt" using ($3):($4)  with points pt 7  ps 0.1 lc rgb "black";
 
 
 reset
@@ -24,8 +24,8 @@ set palette defined (-4.0  "blue",     -3.9 "green",    -3.8  "orange",  -3.7 "r
 set colorbox  default
 unset key
 set size ratio -1
-plot  [:][:]  "dispersion_high_res.txt" using ($1):($2):($21)  with points palette ps 0.4 pt 5,\
-"dispersion_lattice_points.txt" using ($1):($2)  with points pt 7  ps 0.1 lc rgb "black";
+plot  [:][:]  "dispersion_high_res.txt" using ($3):($4):($21)  with points palette ps 0.4 pt 5,\
+"dispersion_lattice_points.txt" using ($3):($4)  with points pt 7  ps 0.1 lc rgb "black";
 
 
 
@@ -40,8 +40,8 @@ set palette defined (0.0  "blue",     0.1 "green",    0.2  "orange",  0.3 "red",
 set colorbox  default
 unset key
 set size ratio -1
-plot  [:][:]  "dispersion_high_res.txt" using ($1):($2):($23)  with points palette ps 0.4 pt 5,\
-"dispersion_lattice_points.txt" using ($1):($2)  with points pt 7  ps 0.1 lc rgb "black";
+plot  [:][:]  "dispersion_high_res.txt" using ($3):($4):($23)  with points palette ps 0.4 pt 5,\
+"dispersion_lattice_points.txt" using ($3):($4)  with points pt 7  ps 0.1 lc rgb "black";
 
 
 

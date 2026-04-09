@@ -4,7 +4,7 @@ int _flag_exp_H=1;
 
 int   _number_schur_limit=6;
 
-double _tolerance_zero_potential=1.0e-8;
+double _tolerance_zero_potential=1.0e-10;
 
 double _one_third=0.3333333333333333333;
 double _two_thirds=0.6666666666666666666;
@@ -408,8 +408,9 @@ ready_to_proceed:
 						* pot_c2->potentials_matrix.get_element(cont2_operator_index[count1], cont2_operator_index[count2]));
 
 			}//indexing in bosonic action matrix is the same as indexing of fields
+			//regularization of the bosonic_action_matrix to add a small positive values to zero eigenvalues 
+			bosonic_action_matrix1.matrix_reg(_tolerance_zero_potential);
 			//C=A^{-1}  (A and C can be the same)
-			//TODO replace with some function which can cut out zero modes
 			matrix_inv(&bosonic_action_matrix, &bosonic_action_matrix1);
 		}
 	}

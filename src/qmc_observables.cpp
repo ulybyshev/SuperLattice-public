@@ -1661,7 +1661,9 @@ if(_QMC_corr1)
 		for(int sublat=0;  sublat < LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat++)
 		for(int time_GF=0; time_GF< LAT_QMC_current->Nt; time_GF++)
 		{
-			
+				if(!_QMC_nondiag_corr1 && (spin!=spin0 || sublat!=sublat0))
+					continue;
+				
 				complex current_GF_av, current_GF_err;
 				COMPUTE_AVERAGE_ERROR_SIGN(single_electron_GF[index_single_electron_GF(true_index,  spin0, spin, sublat0, sublat, time_GF)],sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
 

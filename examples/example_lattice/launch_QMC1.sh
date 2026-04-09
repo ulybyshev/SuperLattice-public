@@ -13,6 +13,7 @@ nohup   $SUPERLATTICE_PATH/build/bin/superlat	-test_geometry							\
 						-QMC 10								\
 						-QMC_Nsweeps 10							\
 						-QMC_Nsweeps_therm 100						\
+						-QMC_schur 5							\
 						-QMC_potentialsD   ./hubbard_interaction_spin_channel.txt	\
 						-QMC_corrI  current_correlator.txt				\
 						-QMC_ED_obs 							\

@@ -314,6 +314,28 @@ complex complex_square_dense_matrix::log_determinant()
 }
 
 
+void complex_square_dense_matrix::matrix_reg  ( double tolerance)
+{
+	complex_square_dense_matrix eigenvectors_out(this->size);
+	complex_vector_dense eigenvalues_out(this->size);
+	this->diagonalize( &eigenvectors_out, &eigenvalues_out);
+	this->set_to_zero();
+
+	for(int eigenvalue_count=0; eigenvalue_count<this->size;eigenvalue_count++)
+	{
+		complex current_eigenvalue=eigenvalues_out.get_element(eigenvalue_count);
+
+		if(fabs(eigenvalues_out.get_element(eigenvalue_count))< tolerance)
+			current_eigenvalue=current_eigenvalue + 1.0*tolerance;
+
+		for(int i=0; i<this->size;i++)
+		for(int j=0; j<this->size;j++)
+		{
+			complex current_element=this->get_element(i,j) + current_eigenvalue*eigenvectors_out.get_element(i, eigenvalue_count)*(~eigenvectors_out.get_element(j, eigenvalue_count));
+			this->set_element(i,j, current_element);
+		}
+	}
+}
 
 
 complex complex_square_dense_matrix::determinant()

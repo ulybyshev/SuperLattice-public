@@ -134,3 +134,5 @@ char _an_cont_subtract_correlator_file[1024];
 char _an_cont_parameters_file[1024];
 bool _an_cont_flag_checkpoint=false;
 char _an_cont_checkpoint_file[1024];
+char _an_cont_covariance_file[1024];
+bool _an_use_full_covariance=false;

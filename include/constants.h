@@ -136,7 +136,8 @@ extern char _an_cont_subtract_correlator_file[1024];//input for correaltor to su
 extern char _an_cont_parameters_file[1024];//parameters file
 extern bool _an_cont_flag_checkpoint;//true if launch from already thermalized configurations
 extern char _an_cont_checkpoint_file[1024];//checkpoint file if start fro already thermalized configurations
-
+extern char _an_cont_covariance_file[1024];//file for the covariance matrix
+extern bool _an_use_full_covariance; //usage of covariance matrix
 
 const double _spin_symmetry_precision=1.0e-10;
 

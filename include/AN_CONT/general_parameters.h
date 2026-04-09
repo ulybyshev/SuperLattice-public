@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include "complex.h"
 #include "QMC/errors.h"
+#include "QMC/dense_matrix_blas.h"
 //contains the list of parameters which are read from parameter file for analytical continuation
 
 
@@ -58,7 +59,7 @@ extern bool flag_only_positive_conductivity;//enforces conductivity to be positi
 extern double omega_int_limit_SP;//numerical limit for the spectral function
 extern int N_SP_delta_functions_omega;//number of delta functions in the model
 
-extern std::vector<double> euclidena_time_array;//array of the size Nt_intervals_half, sotring all remaning values of Euclidean time coordinates
+extern std::vector<double> euclidean_time_array;//array of the size Nt_intervals_half, sotring all remaning values of Euclidean time coordinates
 double euclidean_time(int count_euclidean_time);
 
 // OPTIMIZATION: Kernel lookup table
@@ -75,6 +76,8 @@ public:
     double kernel_omega_max;              // Maximum omega in table  
     double kernel_domega;                 // Omega spacing in table
 
+
+    double kernel_fallback(int tau_index, double omega); // initial kernel taking into account possible presence of covariance matrix
     double kernel_lookup(int tau_index, double omega); // Fast interpolated lookup
     kernel_table();
     void format(double (*kernel_func_in)(double, double), FILE* log_file);
@@ -82,6 +85,48 @@ public:
 };
 
 extern kernel_table global_GK_kernel;
+
+//for mapping between initial and final correlator 
+struct index_map
+{
+    bool map1or2;//one or two initial correaltor values participate in the final correaltor
+    int mapInd1;
+    int mapInd2;//if only one index is participating, the second is -10
+    index_map(int i1, int i2)
+        : map1or2(true), mapInd1(i1), mapInd2(i2) {}
+    index_map(int i1)
+        : map1or2(false), mapInd1(i1), mapInd2(-10) {}
+};
+
+
+class covariance_matrix_data
+{
+public:
+    //for mapping between initial and final correlator  - number of array elements are equal to the final number of elements in correlator (Nt_intervals_half)
+    std::vector<index_map> correlator_map; 
+
+    ///for covariance matrix
+    complex_square_dense_matrix* covariance_matrix;       // Full covariance matrix
+    complex_square_dense_matrix* covariance_eigenvectors; // Eigenvectors of covariance matrix (columns are modes)
+    complex_vector_dense* covariance_eigenvalues;         // Eigenvalues of covariance matrix
+
+    covariance_matrix_data();
+    ~covariance_matrix_data();
+
+    //should be called at the moment, when correlator_map is already filled while reading the corelator data
+    bool read_covariance_matrix(const char* filename, FILE* log_file, int Nt_intervals_initial, double error_rescaling);//returns false if something is wrong
+    void correlator_convertion( double* correlator_symmetrical, double* error_symmetrical);
+    double  inverse_correlator_convertion( double* correlator_converted, int tau_index); //restoration of initial correlator from the converted one
+};
+
+
+extern  covariance_matrix_data global_cov_matrix; 
+
+
+
+
+
+
 
 #endif
 

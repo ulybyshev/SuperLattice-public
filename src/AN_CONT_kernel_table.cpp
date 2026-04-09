@@ -1,6 +1,6 @@
 #include "AN_CONT/general_parameters.h"
 
-
+//these functions stay unaffected by the covariance matrix
 double kernel_conductivity(double tau, double omega)
 {
    if(fabs(omega) < 1.0e-10) {
@@ -22,6 +22,7 @@ double kernel_SP_spectral(double tau, double omega)
 
 
 // OPTIMIZATION: Kernel lookup table
+//here also the covariance matrix is taken into account
 const int N_kernel_omega_points = 50000;  // Fine grid for accurate interpolation
 
 kernel_table::kernel_table()
@@ -30,6 +31,24 @@ kernel_table::kernel_table()
     kernel_omega_min=0.0;
     kernel_omega_max=0.0;
     kernel_domega=0.0;
+}
+
+
+double kernel_table::kernel_fallback(int tau_index, double omega) // initial kernel taking into account possible presence of covariance matrix
+{
+ // Compute kernel K(tau, omega) for conductivity
+            double result=0.0;
+            if(_an_use_full_covariance)
+            {
+                for(int j=0; j<global_cov_matrix.correlator_map.size(); j++)
+                {
+                    result+=global_cov_matrix.covariance_eigenvectors->get_element(j,tau_index).re*kernel_func_ptr(euclidean_time(j), omega);
+                }
+            }
+            else
+             result=kernel_func_ptr(euclidean_time(tau_index), omega);
+            
+             return result;
 }
 
 void kernel_table::format(double (*kernel_func_in)(double, double), FILE* log_file)
@@ -46,12 +65,11 @@ void kernel_table::format(double (*kernel_func_in)(double, double), FILE* log_fi
 
      // Pre-compute all kernel values
     for(int t = 0; t < Nt_intervals_half; t++) {
-        double tau = euclidean_time(t);
         for(int w = 0; w < N_kernel_omega_points; w++) {
             double omega = kernel_omega_min + w * kernel_domega;
             
             // Compute kernel K(tau, omega) for conductivity
-             kernel_table_conductivity[t][w]=kernel_func_ptr(euclidean_time(t), omega);
+             kernel_table_conductivity[t][w]=kernel_fallback(t, omega);
         }
     }
     
@@ -78,8 +96,8 @@ kernel_table::~kernel_table()
         return 0.0;
     // Bounds checking
     if(omega < kernel_omega_min || omega > kernel_omega_max) {
-        // Fall back to direct computation for out-of-bounds
-        return kernel_func_ptr(euclidean_time(tau_index), omega);
+         //Fall back to direct computation for out-of-bounds
+        return kernel_fallback(tau_index, omega);
     }
     
     // Linear interpolation in table
@@ -88,7 +106,7 @@ kernel_table::~kernel_table()
     double frac = omega_index - (double) idx;
     
     if(idx >= N_kernel_omega_points - 1 || idx<0) {
-         return kernel_func_ptr(euclidean_time(tau_index), omega);
+         return kernel_fallback(tau_index, omega);
     }
     
     // Linear interpolation between idx and idx+1

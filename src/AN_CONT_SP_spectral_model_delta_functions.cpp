@@ -244,6 +244,11 @@ double SP_model_delta_functions::control_sum_rule()
 				if (current_omega<-1.0e-10)
 			   	 return false;
 			}
+			else
+			{
+				if(fabs(current_omega)>omega_int_limit_SP)
+					return false;
+			}
 			if (current_C<-1.0e-10)
 			    return false;
 		}
@@ -263,7 +268,11 @@ double SP_model_delta_functions::control_sum_rule()
 					if (current_omega<-1.0e-10)
 			   		 return false;
 				}
-
+				else
+				{
+					if(fabs(current_omega)>omega_int_limit_SP)
+						return false;
+				}
 			}
 			else
 			{

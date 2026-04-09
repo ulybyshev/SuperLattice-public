@@ -76,7 +76,7 @@ The code needs BLAS, LAPACK, [GNU GSL](https://www.gnu.org/software/gsl/) and mu
 ### Comments
 
 * The C/C++ compiler must support the **C++20** standard.
-* The BLAS and LAPACK included in the repository are just a reference one. 
+* The BLAS and LAPACK included in the repository are only reference ones. 
   For better performance (e.g., on HPC systems), provide a link to an optimized BLAS and LAPACK implementations using the `-u` option of `configure.sh`. It is always possible to unset the BLAS/LAPACK link by running  `configure.sh` with empty `-u "" ` option. 
 
 #### Example: Linking an optimized BLAS
