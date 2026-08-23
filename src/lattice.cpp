@@ -672,8 +672,8 @@ void general_lattice::find_closest_copy(double *fin_x, double* fin_y, double* fi
     *fin_y=array_of_spin_orbitals[index_end].cart_y;
     *fin_z=array_of_spin_orbitals[index_end].cart_z;
 
-		    if(fabs(*fin_x-array_of_spin_orbitals[index_start].cart_x)>(double)N1/2.0*a1x + (double)N2/2.0*a2x
-			|| fabs(*fin_y-array_of_spin_orbitals[index_start].cart_y)>(double)N1/2.0*a1y + (double)N2/2.0*a2y)
+		    //if(fabs(*fin_x-array_of_spin_orbitals[index_start].cart_x)>(double)N1/2.0*a1x + (double)N2/2.0*a2x
+			//|| fabs(*fin_y-array_of_spin_orbitals[index_start].cart_y)>(double)N1/2.0*a1y + (double)N2/2.0*a2y)
 			{//we check all possible shifts minimizing the hopping distance
 			    double hopping_distances[3][3];
 			    double minimal_hopping=0.0;

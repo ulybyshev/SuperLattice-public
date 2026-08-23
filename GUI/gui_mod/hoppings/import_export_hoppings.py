@@ -74,25 +74,6 @@ def import_hoppings_file(
     return parsed
 
 
-def export_regular_hoppings(hoppings: Iterable[dict]) -> str:
-    """Serialize hoppings into the expected plain-text export format."""
-    hoppings = list(hoppings)
-    lines = [str(len(hoppings))]
-    for hop in hoppings:
-        if hop['chem_pot']:
-            line = (
-                f"{hop['label']} {hop['mu1']} {hop['sigma1']} "
-                f"{hop['shift_dx']} {hop['shift_dy']} {hop['mu2']} {hop['sigma2']} "
-                f"{hop['real']} {hop['imag']}"
-            )
-        else:
-            line = (
-                f"{hop['label']} {hop['mu1']} {hop['sigma1']} "
-                f"{hop['shift_dx']} {hop['shift_dy']} {hop['mu2']} {hop['sigma2']} "
-                f"{-hop['real']} {-hop['imag']}"
-            )       
-        lines.append(line)
-    return '\n'.join(lines)
 
 
 def _absolute_position(coord: np.ndarray, a1: np.ndarray, a2: np.ndarray, a3: np.ndarray) -> np.ndarray:

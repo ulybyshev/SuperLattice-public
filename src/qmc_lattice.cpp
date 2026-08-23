@@ -562,6 +562,11 @@ void qmc_lattice<cont_field_type1, cont_field_type2>::init_vacuum()
 			{
 				cont1_field[count_t][count_field]=0.0;
 				cont1_field_new[count_t][count_field]=0.0;
+				if constexpr (std::is_same<cont_field_type1, complex>::value)
+				{
+					cont1_field[count_t][count_field].im=_QMC_complex_shiftC1;
+					cont1_field_new[count_t][count_field].im=_QMC_complex_shiftC1;
+				}	
 			}
 		}
 	}
@@ -2401,7 +2406,7 @@ void fermionic_determinant<cont_field_type1, cont_field_type2>::fermion_operator
 		for(int j=0; j<Nxy2; j++) {
 			complex element=0.0;
 			for(int count_spectr=0; count_spectr<Nxy2; count_spectr++) {
-				element=element+exp(-this->delta_t*gsl_vector_get(spectr,count_spectr))*complex( GSL_REAL(gsl_matrix_complex_get(vectors,i,count_spectr)),-GSL_IMAG(gsl_matrix_complex_get(vectors,i,count_spectr) ) ) * complex( GSL_REAL(gsl_matrix_complex_get(vectors,j,count_spectr)),GSL_IMAG(gsl_matrix_complex_get(vectors,j,count_spectr) ) );
+				element=element+exp(-this->delta_t*gsl_vector_get(spectr,count_spectr))*complex( GSL_REAL(gsl_matrix_complex_get(vectors,i,count_spectr)),GSL_IMAG(gsl_matrix_complex_get(vectors,i,count_spectr) ) ) * complex( GSL_REAL(gsl_matrix_complex_get(vectors,j,count_spectr)),-GSL_IMAG(gsl_matrix_complex_get(vectors,j,count_spectr) ) );
 			}
 
 			GSL_SET_COMPLEX(&buffer_complex,element.re,element.im);

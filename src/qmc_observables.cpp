@@ -3,7 +3,123 @@
 #ifdef   __QMC_USAGE
 
 
-qmc_observables::qmc_observables(qmc_lattice_base* LAT_QMC_in)
+void qmc_observables::memory_allocation_one_bin()
+{
+	if(N_reg_corr!=0)
+	{
+		spatial_double_electron_corr=new cumulative_observ_data<float>(sign_processing::full,N_reg_corr, LAT_QMC_current->Nt,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2 );
+
+		if(_QMC_no_sign)
+			spatial_double_electron_corr_signless=new cumulative_observ_data<float>(sign_processing::signless,N_reg_corr, LAT_QMC_current->Nt,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2 );
+	
+		if(_QMC_plus_minus)
+		{
+			spatial_double_electron_corr_only_positive=new cumulative_observ_data<float>(sign_processing::only_positive,N_reg_corr, LAT_QMC_current->Nt,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2 );
+			spatial_double_electron_corr_only_negative=new cumulative_observ_data<float>(sign_processing::only_negative,N_reg_corr, LAT_QMC_current->Nt,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2 );
+		}
+	}
+	if(N_formfactors!=0)
+	{
+		spatial_formfactors=new cumulative_observ_data<float>(sign_processing::full,N_formfactors,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2 );
+
+		if(_QMC_no_sign)
+			spatial_formfactors_signless=new cumulative_observ_data<float>(sign_processing::signless,N_formfactors,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2 );
+	
+		if(_QMC_plus_minus)
+		{
+			spatial_formfactors_only_positive=new cumulative_observ_data<float>(sign_processing::only_positive,N_formfactors,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2 );
+			spatial_formfactors_only_negative=new cumulative_observ_data<float>(sign_processing::only_negative,N_formfactors,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2,LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2 );
+		}
+	}
+
+}
+
+void qmc_observables::postprocessing_one_bin()
+{
+
+//formfactors - initial zeros
+	{
+		long int GF_number=index_formfactor(global_k_values_storage.N_k-1)+1;
+
+		int number_parallel_threads_local=preferrable_number_threads_linalg(GF_number, 5LL*N_formfactors);
+		parallel_for(GF_number, number_parallel_threads_local, [&](int count_GF) {		
+			for(int corr_index=0; corr_index<N_formfactors; corr_index++)
+			{
+				formfactors[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
+				if(_QMC_no_sign)
+					formfactors_signless[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
+				if(_QMC_plus_minus)
+				{
+					formfactors_only_positive[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
+					formfactors_only_negative[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
+				}
+			}
+		});
+
+	}
+
+
+	//fourier transforms
+	{
+		for(int corr_index=0; corr_index<N_formfactors; corr_index++)
+		{
+			compute_formfactors_fourier(corr_index,formfactors, spatial_formfactors);
+			if(_QMC_no_sign)
+				compute_formfactors_fourier(corr_index,formfactors_signless, spatial_formfactors_signless);
+		
+			if(_QMC_plus_minus)
+			{
+				compute_formfactors_fourier(corr_index,formfactors_only_positive, spatial_formfactors_only_positive);
+				compute_formfactors_fourier(corr_index,formfactors_only_negative, spatial_formfactors_only_negative);
+			}
+
+		}
+	}
+
+
+//2-electron regular - initial zeros
+	{
+		long int GF_number=index_2electron_corr(global_k_values_storage.N_k-1,LAT_QMC_current->Nt-1)+1;
+		int number_parallel_threads_local=preferrable_number_threads_linalg(GF_number, 5LL*N_reg_corr);
+		parallel_for(GF_number, number_parallel_threads_local, [&](int count_GF) {		
+			for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
+			{
+				double_electron_corr[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
+				if(_QMC_no_sign)
+					double_electron_corr_signless[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
+				if(_QMC_plus_minus)
+				{
+					double_electron_corr_only_negative[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
+					double_electron_corr_only_positive[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
+				}
+			}
+		});
+
+	}
+
+	//fourier transforms
+	{
+		for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
+		{
+			compute_2electron_corr_fourier(corr_index,double_electron_corr, spatial_double_electron_corr);
+			if(_QMC_no_sign)
+				compute_2electron_corr_fourier(corr_index,double_electron_corr_signless, spatial_double_electron_corr_signless);
+		
+			if(_QMC_plus_minus)
+			{
+				compute_2electron_corr_fourier(corr_index,double_electron_corr_only_positive, spatial_double_electron_corr_only_positive);
+				compute_2electron_corr_fourier(corr_index,double_electron_corr_only_negative, spatial_double_electron_corr_only_negative);
+			}
+
+		}
+	}
+
+	
+}
+
+
+
+qmc_observables::qmc_observables(qmc_lattice_base* LAT_QMC_in )
 {
 	LAT_QMC_current=LAT_QMC_in;
 
@@ -14,14 +130,38 @@ qmc_observables::qmc_observables(qmc_lattice_base* LAT_QMC_in)
 
 	
 	double_electron_corr=new std::vector<complex_template<float>>*[qmc_operators_observables.N_corr_regular];
+	if(_QMC_no_sign)
+		double_electron_corr_signless=new std::vector<complex_template<float>>*[qmc_operators_observables.N_corr_regular];
+	
+	if(_QMC_plus_minus)
+	{	
+		double_electron_corr_only_positive=new std::vector<complex_template<float>>*[qmc_operators_observables.N_corr_regular];
+		double_electron_corr_only_negative=new std::vector<complex_template<float>>*[qmc_operators_observables.N_corr_regular];
+	}
+
+	spatial_double_electron_corr=NULL;
+	spatial_double_electron_corr_signless=NULL;
+	spatial_double_electron_corr_only_positive=NULL;
+	spatial_double_electron_corr_only_negative=NULL;
+
+
 	reg_obs_op_list=new regular_2el_operator** [qmc_operators_observables.N_corr_regular];
 	for(int corr_index=0; corr_index<qmc_operators_observables.N_corr_regular; corr_index++)
 	{
 		double_electron_corr[corr_index]=new std::vector<complex_template<float>>[index_2electron_corr(global_k_values_storage.N_k-1,LAT_QMC_current->Nt-1)+1];
+		if(_QMC_no_sign)
+			double_electron_corr_signless[corr_index]=new std::vector<complex_template<float>>[index_2electron_corr(global_k_values_storage.N_k-1,LAT_QMC_current->Nt-1)+1];
+		if(_QMC_plus_minus)
+		{
+			double_electron_corr_only_positive[corr_index]=new std::vector<complex_template<float>>[index_2electron_corr(global_k_values_storage.N_k-1,LAT_QMC_current->Nt-1)+1];
+			double_electron_corr_only_negative[corr_index]=new std::vector<complex_template<float>>[index_2electron_corr(global_k_values_storage.N_k-1,LAT_QMC_current->Nt-1)+1];
+		}
 		reg_obs_op_list[corr_index]=new regular_2el_operator*[2];
 		reg_obs_op_list[corr_index][0]=&(qmc_operators_observables.reg_time_obs_op_list[qmc_operators_observables.corr_reg_op1_list[corr_index]]);
 		reg_obs_op_list[corr_index][1]=&(qmc_operators_observables.reg_time_obs_op_list[qmc_operators_observables.corr_reg_op2_list[corr_index]]);
 	}	
+
+
 	general_electron_corr=new std::vector<complex_template<float>>*[qmc_operators_observables.N_corr_irregular];
 	irreg_obs_op_list=new irregular_2el_operator** [qmc_operators_observables.N_corr_irregular];
 	for(int corr_index=0; corr_index<qmc_operators_observables.N_corr_irregular; corr_index++)
@@ -35,10 +175,30 @@ qmc_observables::qmc_observables(qmc_lattice_base* LAT_QMC_in)
 	N_irreg_corr=qmc_operators_observables.N_corr_irregular;
 
 	formfactors=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_regular];
+	if(_QMC_no_sign)
+		formfactors_signless=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_regular];
+	if(_QMC_plus_minus)
+	{	
+		formfactors_only_positive=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_regular];
+		formfactors_only_negative=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_regular];
+	}
+
+	spatial_formfactors=NULL;
+	spatial_formfactors_signless=NULL;
+	spatial_formfactors_only_positive=NULL;
+	spatial_formfactors_only_negative=NULL;
+
 	eq_time_op_list=new regular_2el_operator* [qmc_eq_time_operators_observables.N_regular];
 	for(int corr_index=0; corr_index<qmc_eq_time_operators_observables.N_regular; corr_index++)
 	{
 		formfactors[corr_index]=new std::vector<complex_template<float>>[index_formfactor(global_k_values_storage.N_k-1)+1];
+		if(_QMC_no_sign)
+			formfactors_signless[corr_index]=new std::vector<complex_template<float>>[index_formfactor(global_k_values_storage.N_k-1)+1];
+		if(_QMC_plus_minus)
+		{	
+			formfactors_only_positive[corr_index]=new std::vector<complex_template<float>>[index_formfactor(global_k_values_storage.N_k-1)+1];
+			formfactors_only_negative[corr_index]=new std::vector<complex_template<float>>[index_formfactor(global_k_values_storage.N_k-1)+1];	
+		}
 		eq_time_op_list[corr_index]=&(qmc_eq_time_operators_observables.reg_time_obs_op_list[corr_index]);
 	}
 	N_formfactors=qmc_eq_time_operators_observables.N_regular;
@@ -98,9 +258,42 @@ qmc_observables::~qmc_observables()
 	for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 	{
 		delete [] double_electron_corr[corr_index];
+		if(_QMC_no_sign)
+			delete [] double_electron_corr_signless[corr_index];
+
+		if(_QMC_plus_minus)
+		{
+			delete [] double_electron_corr_only_positive[corr_index];
+			delete [] double_electron_corr_only_negative[corr_index];
+		}
+		
 		delete[] reg_obs_op_list[corr_index];
 	}
 	delete [] double_electron_corr;
+
+	if(_QMC_no_sign)
+		delete [] double_electron_corr_signless;
+	if(_QMC_plus_minus)
+	{
+		delete [] double_electron_corr_only_positive;
+		delete [] double_electron_corr_only_negative;
+	}
+
+	if(spatial_double_electron_corr!=NULL)
+		delete spatial_double_electron_corr;
+	if(_QMC_no_sign && spatial_double_electron_corr_signless!=NULL)
+		delete spatial_double_electron_corr_signless;
+
+	if(_QMC_plus_minus)
+	{
+		if(spatial_double_electron_corr_only_positive!=NULL)
+			delete spatial_double_electron_corr_only_positive;
+		if(spatial_double_electron_corr_only_negative!=NULL)
+			delete spatial_double_electron_corr_only_negative;
+	}
+
+
+
 	delete[] reg_obs_op_list;
 	for(int corr_index=0; corr_index<N_irreg_corr; corr_index++)	
 	{	
@@ -113,8 +306,41 @@ qmc_observables::~qmc_observables()
 	for(int corr_index=0; corr_index<N_formfactors; corr_index++)	
 	{
 		delete[] formfactors[corr_index];
+		if(_QMC_no_sign)
+		{
+			delete[] formfactors_signless[corr_index];
+		}
+		if(_QMC_plus_minus)
+		{
+			delete[] formfactors_only_positive[corr_index];
+			delete[] formfactors_only_negative[corr_index];
+		}
 	}	
 	delete[] formfactors;
+	if(_QMC_no_sign)
+	{
+		delete[] formfactors_signless;
+	}
+	if(_QMC_plus_minus)
+	{
+		delete[] formfactors_only_positive;
+		delete[] formfactors_only_negative;
+	}
+
+	if(spatial_formfactors!=NULL)
+		delete spatial_formfactors;
+	if(_QMC_no_sign && spatial_formfactors_signless!=NULL)
+		delete spatial_formfactors_signless;
+
+	if(_QMC_plus_minus)
+	{
+		if(spatial_formfactors_only_positive!=NULL)
+			delete spatial_formfactors_only_positive;
+		if(spatial_formfactors_only_negative!=NULL)
+			delete spatial_formfactors_only_negative;
+	}
+
+
 	delete[] eq_time_op_list;
 	delete[] particle_numbers;
 	delete[] ED_equal_time_observables;
@@ -125,24 +351,12 @@ qmc_observables::~qmc_observables()
 int qmc_observables::update_equal_time_observables(complex phase_in, complex_square_dense_matrix** current_GF)
 {
 
-	{
-		long int GF_number=index_formfactor(global_k_values_storage.N_k-1)+1;
-
-
-		int number_parallel_threads_local=preferrable_number_threads_linalg(GF_number, 5LL*N_formfactors);
-		parallel_for(GF_number, number_parallel_threads_local, [&](int count_GF) {		
-			for(int corr_index=0; corr_index<N_formfactors; corr_index++)
-			{
-				formfactors[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
-			}
-		});
-
-	}
+	
 
 	sign_equal_time.push_back(phase_in);
 	for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 	{
-		compute_formfactor(corr_index, current_GF);
+		compute_formfactor(corr_index, current_GF, phase_in);
 	}
 
 	compute_particle_numbers(current_GF);
@@ -160,7 +374,6 @@ int qmc_observables::update_equal_time_observables(complex phase_in, complex_squ
 int qmc_observables::update_time_displaced_observables(complex phase_in, int time0, complex_square_dense_matrix_float** time_displaced_GF, complex_square_dense_matrix_float** time_displaced_GF_inv, complex_square_dense_matrix** equal_time_GF)
 {
 	
-
 	//preparations in the GF vectors
 	//single electron
 	{
@@ -170,21 +383,6 @@ int qmc_observables::update_time_displaced_observables(complex phase_in, int tim
 		int number_parallel_threads_local=preferrable_number_threads_linalg(GF_number, 5);
 		parallel_for(GF_number, number_parallel_threads_local, [&](int count_GF) {		
 			single_electron_GF[count_GF].push_back(complex_template<float>(0.0,0.0));
-		});
-
-	}
-
-	//2-electron regular
-	{
-		long int GF_number=index_2electron_corr(global_k_values_storage.N_k-1,LAT_QMC_current->Nt-1)+1;
-
-
-		int number_parallel_threads_local=preferrable_number_threads_linalg(GF_number, 5LL*N_reg_corr);
-		parallel_for(GF_number, number_parallel_threads_local, [&](int count_GF) {		
-			for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
-			{
-				double_electron_corr[corr_index][count_GF].push_back(complex_template<float>(0.0,0.0));
-			}
 		});
 
 	}
@@ -270,7 +468,7 @@ if(N_reg_corr!=0)
 {
 	for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 	{
-		compute_2electron_corr(corr_index, time0,  time_displaced_GF, time_displaced_GF_inv,  equal_time_GF);
+		compute_2electron_corr(corr_index, time0,  time_displaced_GF, time_displaced_GF_inv,  equal_time_GF, phase_in);
 	}
 }
 if(N_irreg_corr!=0)
@@ -509,8 +707,19 @@ int qmc_observables::compute_ED_equal_time_obs(complex_square_dense_matrix** equ
 	return 1;
 }
 
-int qmc_observables::compute_formfactor(int formfactor_count, complex_square_dense_matrix** equal_time_GF)
+int qmc_observables::compute_formfactor(int formfactor_count, complex_square_dense_matrix** equal_time_GF, complex current_sign)
 {
+	spatial_formfactors->add_sign(current_sign);
+
+	if(_QMC_no_sign)
+		spatial_formfactors_signless->add_sign(current_sign);
+
+	if(_QMC_plus_minus)
+	{
+		spatial_formfactors_only_positive->add_sign(current_sign);
+		spatial_formfactors_only_negative->add_sign(current_sign);
+	}
+
 	regular_2el_operator* fin_operators[2];
 	complex pi_exp(0.0,2.0*my_pi);	
 
@@ -521,14 +730,11 @@ int qmc_observables::compute_formfactor(int formfactor_count, complex_square_den
 
 	if(fin_operators[0]->is_cooper && fin_operators[1]->is_cooper)
 	{
-		long int N_operations=70LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2
-									*fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size();
-		int number_parallel_threads_local=preferrable_number_threads_linalg(global_k_values_storage.N_k, N_operations);
-		parallel_for(global_k_values_storage.N_k, number_parallel_threads_local, [&](int k_general)
-		{	
-			int k2=global_k_values_storage.k2[k_general];
-			int k1=global_k_values_storage.k1[k_general];
-			for(int Y=0; Y<LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2; Y++)
+
+		long int N_operations=20LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*
+				fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size();
+		int number_parallel_threads_local=preferrable_number_threads_linalg(LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2, N_operations);
+		parallel_for(LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2, number_parallel_threads_local, [&](int Y)
 			{
 				int dir1_Y=Y/LAT_QMC_current->Plat_general->N2;
 				int dir2_Y=Y%LAT_QMC_current->Plat_general->N2; 
@@ -536,7 +742,6 @@ int qmc_observables::compute_formfactor(int formfactor_count, complex_square_den
 				{
 					int dir1_d=RD/LAT_QMC_current->Plat_general->N2;
 					int dir2_d=RD%LAT_QMC_current->Plat_general->N2;
-					complex exponent_factor=exp(pi_exp*( (double)k1*(double)dir1_d/(double)(LAT_QMC_current->Plat_general->N1) +  (double)k2*(double)dir2_d/(double)(LAT_QMC_current->Plat_general->N2)  ));
 										
 					int dir1_X=(dir1_d+dir1_Y)%LAT_QMC_current->Plat_general->N1;
 					int dir2_X=(dir2_d+dir2_Y)%LAT_QMC_current->Plat_general->N2;
@@ -575,31 +780,31 @@ int qmc_observables::compute_formfactor(int formfactor_count, complex_square_den
 						}
 						g_term=g_term+fin_operators[0]->b_shift*(~fin_operators[1]->b_shift);
 
-						complex corr_delta=exponent_factor*g_term/(double)(LAT_QMC_current->Plat_general->N1* LAT_QMC_current->Plat_general->N2);
-						complex_template<float> corr_result=formfactors[formfactor_count][index_formfactor(k_general)].back();
+						spatial_formfactors->add_data(g_term, current_sign, formfactor_count, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
 
-						corr_result=corr_result+complex_template<float>(corr_delta.re,corr_delta.im);
-						formfactors[formfactor_count][index_formfactor(k_general)].back()=corr_result;
+						if(_QMC_no_sign)
+							spatial_formfactors_signless->add_data(g_term, current_sign, formfactor_count, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+
+						if(_QMC_plus_minus)
+						{
+							spatial_formfactors_only_positive->add_data(g_term, current_sign, formfactor_count, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+							spatial_formfactors_only_negative->add_data(g_term, current_sign, formfactor_count, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+						}
 
 					}
 				}
-			}
-		});
+			});
+		
 
 
 	}
 	else if (!(fin_operators[0]->is_cooper) && !(fin_operators[1]->is_cooper) )
 	{
 
-
-		long int N_operations=100LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*
-							LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size();
-		int number_parallel_threads_local=preferrable_number_threads_linalg(global_k_values_storage.N_k, N_operations);
-		parallel_for(global_k_values_storage.N_k, number_parallel_threads_local, [&](int k_general)
-		{		
-			int k2=global_k_values_storage.k2[k_general];
-			int k1=global_k_values_storage.k1[k_general];
-			for(int Y=0; Y<LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2; Y++)
+		long int N_operations=30LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*
+				fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size();
+		int number_parallel_threads_local=preferrable_number_threads_linalg(LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2, N_operations);
+		parallel_for(LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2, number_parallel_threads_local, [&](int Y)
 			{
 				int dir1_Y=Y/LAT_QMC_current->Plat_general->N2;
 				int dir2_Y=Y%LAT_QMC_current->Plat_general->N2; 
@@ -607,8 +812,8 @@ int qmc_observables::compute_formfactor(int formfactor_count, complex_square_den
 				{
 					int dir1_d=RD/LAT_QMC_current->Plat_general->N2;
 					int dir2_d=RD%LAT_QMC_current->Plat_general->N2;
-					complex exponent_factor=exp(pi_exp*( (double)k1*(double)dir1_d/(double)(LAT_QMC_current->Plat_general->N1) +  (double)k2*(double)dir2_d/(double)(LAT_QMC_current->Plat_general->N2)  ));
-										
+					
+					
 					int dir1_X=(dir1_d+dir1_Y)%LAT_QMC_current->Plat_general->N1;
 					int dir2_X=(dir2_d+dir2_Y)%LAT_QMC_current->Plat_general->N2;
 					{
@@ -672,16 +877,21 @@ int qmc_observables::compute_formfactor(int formfactor_count, complex_square_den
 						}
 						g_term=g_term+fin_operators[0]->b_shift*(~fin_operators[1]->b_shift);
 
-						complex corr_delta=exponent_factor*g_term/(double)(LAT_QMC_current->Plat_general->N1* LAT_QMC_current->Plat_general->N2);
-						complex_template<float> corr_result=formfactors[formfactor_count][index_formfactor(k_general)].back();
+						spatial_formfactors->add_data(g_term, current_sign, formfactor_count, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
 
-						corr_result=corr_result+complex_template<float>(corr_delta.re,corr_delta.im);
-						formfactors[formfactor_count][index_formfactor(k_general)].back()=corr_result;
+						if(_QMC_no_sign)
+							spatial_formfactors_signless->add_data(g_term, current_sign, formfactor_count, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+
+						if(_QMC_plus_minus)
+						{
+							spatial_formfactors_only_positive->add_data(g_term, current_sign, formfactor_count, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+							spatial_formfactors_only_negative->add_data(g_term, current_sign, formfactor_count, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+						}
 
 					}
 				}
-			}
-		});
+			});
+		
 	}
 	else
 	{
@@ -693,11 +903,80 @@ int qmc_observables::compute_formfactor(int formfactor_count, complex_square_den
 
 
 
-
-
-
-int qmc_observables::compute_2electron_corr(int correlator_index,int time0, complex_square_dense_matrix_float** time_displaced_GF, complex_square_dense_matrix_float** time_displaced_GF_inv, complex_square_dense_matrix** equal_time_GF)
+void qmc_observables::compute_formfactors_fourier(int formfactor_count, std::vector<complex_template<float>>** current_formfactors_corr,cumulative_observ_data<float>* current_spatial_formfactor)
 {
+
+	regular_2el_operator* fin_operators[2];
+	complex pi_exp(0.0,2.0*my_pi);	
+
+	{
+		fin_operators[0]=eq_time_op_list[formfactor_count];
+		fin_operators[1]=eq_time_op_list[formfactor_count];
+	}
+
+	
+	{
+		long int N_operations=70LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2
+									*fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size();
+		int number_parallel_threads_local=preferrable_number_threads_linalg(global_k_values_storage.N_k, N_operations);
+		parallel_for(global_k_values_storage.N_k, number_parallel_threads_local, [&](int k_general)
+		{	
+			int k2=global_k_values_storage.k2[k_general];
+			int k1=global_k_values_storage.k1[k_general];
+			for(int Y=0; Y<LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2; Y++)
+			{
+				int dir1_Y=Y/LAT_QMC_current->Plat_general->N2;
+				int dir2_Y=Y%LAT_QMC_current->Plat_general->N2; 
+				for(int RD=0; RD<LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2; RD++)
+				{
+					int dir1_d=RD/LAT_QMC_current->Plat_general->N2;
+					int dir2_d=RD%LAT_QMC_current->Plat_general->N2;
+					complex exponent_factor=exp(pi_exp*( (double)k1*(double)dir1_d/(double)(LAT_QMC_current->Plat_general->N1) +  (double)k2*(double)dir2_d/(double)(LAT_QMC_current->Plat_general->N2)  ));
+										
+					int dir1_X=(dir1_d+dir1_Y)%LAT_QMC_current->Plat_general->N1;
+					int dir2_X=(dir2_d+dir2_Y)%LAT_QMC_current->Plat_general->N2;
+					{
+
+						complex g_term(0.0,0.0);
+						complex current_sign;
+						
+						current_spatial_formfactor->data_sign_average(&g_term, &current_sign, formfactor_count, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);							
+
+						complex corr_delta=exponent_factor*g_term/(double)(LAT_QMC_current->Plat_general->N1* LAT_QMC_current->Plat_general->N2);
+						complex_template<float> corr_result=current_formfactors_corr[formfactor_count][index_formfactor(k_general)].back();
+
+						corr_result=corr_result+complex_template<float>(corr_delta.re,corr_delta.im);
+						current_formfactors_corr[formfactor_count][index_formfactor(k_general)].back()=corr_result;
+
+					}
+				}
+			}
+		});
+
+
+	}
+	
+}
+
+
+
+
+
+
+int qmc_observables::compute_2electron_corr(int correlator_index,int time0, complex_square_dense_matrix_float** time_displaced_GF, complex_square_dense_matrix_float** time_displaced_GF_inv, complex_square_dense_matrix** equal_time_GF, complex current_sign)
+{
+
+	spatial_double_electron_corr->add_sign(current_sign);
+
+	if(_QMC_no_sign)
+		spatial_double_electron_corr_signless->add_sign(current_sign);
+
+	if(_QMC_plus_minus)
+	{
+		spatial_double_electron_corr_only_positive->add_sign(current_sign);
+		spatial_double_electron_corr_only_negative->add_sign(current_sign);
+	}
+
 	regular_2el_operator* fin_operators[2];
 	complex pi_exp(0.0,2.0*my_pi);	
 
@@ -708,15 +987,11 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 
 	if(fin_operators[0]->is_cooper && fin_operators[1]->is_cooper)
 	{
-		long int N_operations=100LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*
-		    LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size()*LAT_QMC_current->Nt;
-		int number_parallel_threads_local=preferrable_number_threads_linalg(global_k_values_storage.N_k, N_operations);
-		parallel_for(global_k_values_storage.N_k, number_parallel_threads_local, [&](int k_general) 
-		{
-			int k2=global_k_values_storage.k2[k_general];
-			int k1=global_k_values_storage.k1[k_general];
-		
-			for(int Y=0; Y<LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2; Y++)
+
+		long int N_operations=10LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*
+				fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size()*LAT_QMC_current->Nt;
+		int number_parallel_threads_local=preferrable_number_threads_linalg(LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2, N_operations);
+		parallel_for(LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2, number_parallel_threads_local, [&](int Y)
 			{
 				int dir1_Y=Y/LAT_QMC_current->Plat_general->N2;
 				int dir2_Y=Y%LAT_QMC_current->Plat_general->N2; 
@@ -725,7 +1000,6 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 				{
 					int dir1_d=RD/LAT_QMC_current->Plat_general->N2;
 					int dir2_d=RD%LAT_QMC_current->Plat_general->N2;
-					complex exponent_factor=exp(pi_exp*( (double)k1*(double)dir1_d/(double)(LAT_QMC_current->Plat_general->N1) +  (double)k2*(double)dir2_d/(double)(LAT_QMC_current->Plat_general->N2)  ));
 										
 					int dir1_X=(dir1_d+dir1_Y)%LAT_QMC_current->Plat_general->N1;
 					int dir2_X=(dir2_d+dir2_Y)%LAT_QMC_current->Plat_general->N2;
@@ -774,31 +1048,31 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 						{
 							g_term[time_GF]=g_term[time_GF]+fin_operators[0]->b_shift*(~fin_operators[1]->b_shift);
 
-							complex corr_delta=exponent_factor*g_term[time_GF]/(double)(LAT_QMC_current->Plat_general->N1* LAT_QMC_current->Plat_general->N2);
-							complex_template<float> corr_result=double_electron_corr[correlator_index][index_2electron_corr(k_general, time_GF)].back();
+							spatial_double_electron_corr->add_data(g_term[time_GF], current_sign, correlator_index, time_GF, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
 
-							corr_result=corr_result+complex_template<float>(corr_delta.re,corr_delta.im);
-							double_electron_corr[correlator_index][index_2electron_corr(k_general, time_GF)].back()=corr_result;
+							if(_QMC_no_sign)
+								spatial_double_electron_corr_signless->add_data(g_term[time_GF], current_sign, correlator_index, time_GF, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+
+							if(_QMC_plus_minus)
+							{
+								spatial_double_electron_corr_only_positive->add_data(g_term[time_GF], current_sign, correlator_index, time_GF, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+								spatial_double_electron_corr_only_negative->add_data(g_term[time_GF], current_sign, correlator_index, time_GF, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+							}
 						}
 						delete[] g_term;
 					}
 				}
-			}
-		});
+			});
+		
 
 
 	}
 	else if (!(fin_operators[0]->is_cooper) && !(fin_operators[1]->is_cooper) )
 	{
-		long int N_operations=100LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*
-		    LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size()*LAT_QMC_current->Nt;
-		int number_parallel_threads_local=preferrable_number_threads_linalg(global_k_values_storage.N_k, N_operations);
-		parallel_for(global_k_values_storage.N_k, number_parallel_threads_local, [&](int k_general) 
 		{
 
-			complex *g_term=new complex [LAT_QMC_current->Nt];
+
 			complex ***GF_tt_xx_pre=new complex** [LAT_QMC_current->Nt];
-			complex **GF_00_yy_pre=new complex* [LAT_QMC_current->Nt];
 			for(int time_GF=0; time_GF<LAT_QMC_current->Nt;time_GF++)
 			{	
 				GF_tt_xx_pre[time_GF]=new complex*[fin_operators[0]->link_list.size()];
@@ -806,7 +1080,6 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 				{
 					GF_tt_xx_pre[time_GF][link1]=new complex[LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2];
 				}
-				GF_00_yy_pre[time_GF]=new complex[fin_operators[1]->link_list.size()];
 			}
 			for(int X=0; X<LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2; X++)
 			{
@@ -830,13 +1103,18 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 						}
 			}
 
-
-
-
-			int k2=global_k_values_storage.k2[k_general];
-			int k1=global_k_values_storage.k1[k_general];
-			for(int Y=0; Y<LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2; Y++)
+		long int N_operations=20LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*
+				fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size()*LAT_QMC_current->Nt;
+		int number_parallel_threads_local=preferrable_number_threads_linalg(LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2, N_operations);
+		parallel_for(LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2, number_parallel_threads_local, [&](int Y)
 			{
+				complex **GF_00_yy_pre=new complex* [LAT_QMC_current->Nt];
+				for(int time_GF=0; time_GF<LAT_QMC_current->Nt;time_GF++)
+				{	
+					GF_00_yy_pre[time_GF]=new complex[fin_operators[1]->link_list.size()];
+				}
+				complex *g_term=new complex [LAT_QMC_current->Nt];
+
 				int dir1_Y=Y/LAT_QMC_current->Plat_general->N2;
 				int dir2_Y=Y%LAT_QMC_current->Plat_general->N2; 
 
@@ -860,8 +1138,7 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 				{
 					int dir1_d=RD/LAT_QMC_current->Plat_general->N2;
 					int dir2_d=RD%LAT_QMC_current->Plat_general->N2;
-					complex exponent_factor=exp(pi_exp*( (double)k1*(double)dir1_d/(double)(LAT_QMC_current->Plat_general->N1) +  (double)k2*(double)dir2_d/(double)(LAT_QMC_current->Plat_general->N2)  ));
-										
+					
 					int dir1_X=(dir1_d+dir1_Y)%LAT_QMC_current->Plat_general->N1;
 					int dir2_X=(dir2_d+dir2_Y)%LAT_QMC_current->Plat_general->N2;
 
@@ -884,13 +1161,7 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 										(dir1_X + fin_operators[0]->link_list[link1].dir1_start+LAT_QMC_current->Plat_general->N1)%LAT_QMC_current->Plat_general->N1,
 										(dir2_X + fin_operators[0]->link_list[link1].dir2_start+LAT_QMC_current->Plat_general->N2)%LAT_QMC_current->Plat_general->N2, 
 										fin_operators[0]->link_list[link1].sublat_start, fin_operators[0]->link_list[link1].spin_start);
-							/*
-							for(int time_GF=0; time_GF<LAT_QMC_current->Nt;time_GF++)
-							{
-								int end_time=(time0+time_GF)%LAT_QMC_current->Nt;
-								GF_tt_xx_pre[time_GF][link1]=element_green_function<complex_square_dense_matrix>(equal_time_GF, end_time, index_X_end1, index_X_start1);
-							}
-							*/	
+
 
 						for(int link2=0; link2<fin_operators[1]->link_list.size(); link2++)
 						{
@@ -946,17 +1217,28 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 						for(int time_GF=0; time_GF<LAT_QMC_current->Nt;time_GF++)
 						{
 							g_term[time_GF]=g_term[time_GF]+fin_operators[0]->b_shift*(~fin_operators[1]->b_shift);
+							spatial_double_electron_corr->add_data(g_term[time_GF], current_sign, correlator_index, time_GF, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
 
-							complex corr_delta=exponent_factor*g_term[time_GF]/(double)(LAT_QMC_current->Plat_general->N1* LAT_QMC_current->Plat_general->N2);
-							complex_template<float> corr_result=double_electron_corr[correlator_index][index_2electron_corr(k_general, time_GF)].back();
+							if(_QMC_no_sign)
+								spatial_double_electron_corr_signless->add_data(g_term[time_GF], current_sign, correlator_index, time_GF, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
 
-							corr_result=corr_result+complex_template<float>(corr_delta.re,corr_delta.im);
-							double_electron_corr[correlator_index][index_2electron_corr(k_general, time_GF)].back()=corr_result;
+							if(_QMC_plus_minus)
+							{
+								spatial_double_electron_corr_only_positive->add_data(g_term[time_GF], current_sign, correlator_index, time_GF, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+								spatial_double_electron_corr_only_negative->add_data(g_term[time_GF], current_sign, correlator_index, time_GF, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+							}
+							
 						}
 						
 					}
 				}
-			}
+				for(int time_GF=0; time_GF<LAT_QMC_current->Nt;time_GF++)
+				{
+					delete[] GF_00_yy_pre[time_GF];
+				}
+				delete[] GF_00_yy_pre;
+				delete[] g_term;
+			});
 
 
 			for(int time_GF=0; time_GF<LAT_QMC_current->Nt;time_GF++)
@@ -966,10 +1248,10 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 					delete[] GF_tt_xx_pre[time_GF][link1];
 				}
 				delete[] GF_tt_xx_pre[time_GF];
-				delete[] GF_00_yy_pre[time_GF];
+
 			}
-			delete[] g_term;delete[] GF_tt_xx_pre;delete[] GF_00_yy_pre;
-		});
+			delete[] GF_tt_xx_pre;
+		}
 	}
 	else
 	{
@@ -978,6 +1260,67 @@ int qmc_observables::compute_2electron_corr(int correlator_index,int time0, comp
 
 	return 1;
 }
+
+
+void qmc_observables::compute_2electron_corr_fourier(int correlator_index, std::vector<complex_template<float>>** current_double_electron_corr,cumulative_observ_data<float>* current_spatial_correlator)
+{
+	complex pi_exp(0.0,2.0*my_pi);	
+	
+	{
+		long int N_operations=100LL*LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*
+		    LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2*LAT_QMC_current->Nt;
+		int number_parallel_threads_local=preferrable_number_threads_linalg(global_k_values_storage.N_k, N_operations);
+		parallel_for(global_k_values_storage.N_k, number_parallel_threads_local, [&](int k_general) 
+		{
+			int k2=global_k_values_storage.k2[k_general];
+			int k1=global_k_values_storage.k1[k_general];
+		
+			for(int Y=0; Y<LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2; Y++)
+			{
+				int dir1_Y=Y/LAT_QMC_current->Plat_general->N2;
+				int dir2_Y=Y%LAT_QMC_current->Plat_general->N2; 
+
+				for(int RD=0; RD<LAT_QMC_current->Plat_general->N1*LAT_QMC_current->Plat_general->N2; RD++)
+				{
+					int dir1_d=RD/LAT_QMC_current->Plat_general->N2;
+					int dir2_d=RD%LAT_QMC_current->Plat_general->N2;
+					complex exponent_factor=exp(pi_exp*( (double)k1*(double)dir1_d/(double)(LAT_QMC_current->Plat_general->N1) +  (double)k2*(double)dir2_d/(double)(LAT_QMC_current->Plat_general->N2)  ));
+										
+					int dir1_X=(dir1_d+dir1_Y)%LAT_QMC_current->Plat_general->N1;
+					int dir2_X=(dir2_d+dir2_Y)%LAT_QMC_current->Plat_general->N2;
+					
+					
+					{
+						
+						for(int time_GF=0; time_GF<LAT_QMC_current->Nt;time_GF++)
+						{
+							complex_template<float> current_g_term, current_sign;
+							current_spatial_correlator->data_sign_average(&current_g_term, &current_sign, correlator_index, time_GF, Y, dir1_X*LAT_QMC_current->Plat_general->N2 + dir2_X);
+							
+							complex current_g_term_double(current_g_term.re, current_g_term.im);
+							complex corr_delta=exponent_factor*current_g_term_double/(double)(LAT_QMC_current->Plat_general->N1* LAT_QMC_current->Plat_general->N2);
+							complex_template<float> corr_result=current_double_electron_corr[correlator_index][index_2electron_corr(k_general, time_GF)].back();
+
+							corr_result=corr_result+complex_template<float>(corr_delta.re,corr_delta.im);
+							current_double_electron_corr[correlator_index][index_2electron_corr(k_general, time_GF)].back()=corr_result;
+						}
+
+					}
+				}
+			}
+		});
+
+
+	}
+
+}
+
+
+
+
+
+
+
 
 
 int qmc_observables::compute_general_electron_corr(int correlator_index,int time0, complex_square_dense_matrix_float** time_displaced_GF, complex_square_dense_matrix_float** time_displaced_GF_inv, complex_square_dense_matrix** equal_time_GF)
@@ -1030,6 +1373,7 @@ int qmc_observables::compute_general_electron_corr(int correlator_index,int time
 	}
 	else if (!(fin_operators[0]->is_cooper) && !(fin_operators[1]->is_cooper) )
 	{
+
 		
 		{			
 			{
@@ -1038,7 +1382,7 @@ int qmc_observables::compute_general_electron_corr(int correlator_index,int time
 					int number_parallel_threads_local=preferrable_number_threads_linalg(LAT_QMC_current->Nt, N_operations);
 					parallel_for(LAT_QMC_current->Nt, number_parallel_threads_local, [&](int time_GF) {		
 
-						int end_time=(time0+time_GF)%LAT_QMC_current->Nt;
+						int end_time=(time0+time_GF)%LAT_QMC_current->Nt;					
 
 						complex g_term(0.0,0.0);
 						for(int link1=0; link1<fin_operators[0]->link_list.size(); link1++)
@@ -1061,9 +1405,9 @@ int qmc_observables::compute_general_electron_corr(int correlator_index,int time
 							}
 
 							g_term=g_term+fin_operators[0]->link_list[link1].J*(~fin_operators[1]->link_list[link2].J)*
-										(GF_tt_m1p1*GF_00_p2m2 - GF_0t_p2p1*GF_t0_m1m2 - delta1*GF_00_p2m2 - delta2*GF_tt_m1p1 + delta1*delta2 + time0_term);									
+								(GF_tt_m1p1*GF_00_p2m2 - GF_0t_p2p1*GF_t0_m1m2 - delta1*GF_00_p2m2 - delta2*GF_tt_m1p1 + delta1*delta2 + time0_term);	
+			
 						}
-
 
 						complex corr_delta=g_term;
 						complex_template<float> corr_result=general_electron_corr[correlator_index][index_general_electron_corr(time_GF)].back();
@@ -1072,6 +1416,7 @@ int qmc_observables::compute_general_electron_corr(int correlator_index,int time
 						general_electron_corr[correlator_index][index_general_electron_corr(time_GF)].back()=corr_result;
 
 					});
+
 				}
 			}
 		}
@@ -1459,16 +1804,12 @@ int qmc_observables::rebinning(qmc_observables* bindata, sign_processing flag_si
 	}
 	complex av_sign_eq_time, err_sign_eq_time;
 	complex av_sign_time_displaced, err_sign_time_displaced;
-	if(flag_sign_choice==sign_processing::full)
+
 	{
-		COMPUTE_AVERAGE_ERROR(bindata->sign_equal_time, av_sign_eq_time, err_sign_eq_time);
-		COMPUTE_AVERAGE_ERROR(bindata->sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced);
+		COMPUTE_AVERAGE_ERROR(bindata->sign_equal_time, av_sign_eq_time, err_sign_eq_time, flag_sign_choice);
+		COMPUTE_AVERAGE_ERROR(bindata->sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced, flag_sign_choice);
 	}
-	else
-	{
-		 av_sign_eq_time=1.0;  err_sign_eq_time=0.0;
-		av_sign_time_displaced=1.0; err_sign_time_displaced=0.0;
-	}
+	
 
 	long int N_operations=4LL*global_k_values_storage.N_k*LAT_QMC_current->Plat_general->number_repeated_orbitals*LAT_QMC_current->Plat_general->number_repeated_orbitals*
 									20*bindata->sign_time_displaced.size();
@@ -1501,11 +1842,22 @@ int qmc_observables::rebinning(qmc_observables* bindata, sign_processing flag_si
 		for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 		{
 			complex current_GF_av, current_GF_err;
-			COMPUTE_AVERAGE_ERROR_SIGN(bindata->double_electron_corr[corr_index][index_2electron_corr(k_general, time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
-
 			complex current_GF_sign_av;
-			current_GF_sign_av=current_GF_av/av_sign_time_displaced;
-			
+			if(bindata->spatial_double_electron_corr!=NULL)//initial bindata or not
+			{
+				if(flag_sign_choice==sign_processing::full)
+					current_GF_sign_av=complex(bindata->double_electron_corr[corr_index][index_2electron_corr(k_general, time_GF)].back().re,bindata->double_electron_corr[corr_index][index_2electron_corr(k_general, time_GF)].back().im) ;			
+				else if(flag_sign_choice==sign_processing::signless)
+					current_GF_sign_av=complex(bindata->double_electron_corr_signless[corr_index][index_2electron_corr(k_general, time_GF)].back().re,bindata->double_electron_corr_signless[corr_index][index_2electron_corr(k_general, time_GF)].back().im) ;			
+				current_GF_err=0.0;
+			}
+			else
+			{
+				COMPUTE_AVERAGE_ERROR_SIGN(bindata->double_electron_corr[corr_index][index_2electron_corr(k_general, time_GF)],bindata->sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
+				complex current_GF_sign_av;
+				current_GF_sign_av=current_GF_av/av_sign_time_displaced;
+			}
+
 			double_electron_corr[corr_index][index_2electron_corr(k_general, time_GF)].push_back(complex_template<float>(current_GF_sign_av.re,current_GF_sign_av.im ));
 	
 		}
@@ -1555,11 +1907,20 @@ int qmc_observables::rebinning(qmc_observables* bindata, sign_processing flag_si
 		for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 		{
 			complex current_GF_av, current_GF_err;
-			COMPUTE_AVERAGE_ERROR_SIGN(bindata->formfactors[corr_index][index_formfactor(k_general)],bindata->sign_equal_time, current_GF_av,  current_GF_err, flag_sign_choice);
-
 			complex current_GF_sign_av;
-			current_GF_sign_av=current_GF_av/av_sign_eq_time;
-			
+			if(bindata->spatial_formfactors!=NULL)//initial bindata or not
+			{
+				if(flag_sign_choice==sign_processing::full)
+					current_GF_sign_av=complex(bindata->formfactors[corr_index][index_formfactor(k_general)].back().re,bindata->formfactors[corr_index][index_formfactor(k_general)].back().im) ;			
+				else if(flag_sign_choice==sign_processing::signless)
+					current_GF_sign_av=complex(bindata->formfactors_signless[corr_index][index_formfactor(k_general)].back().re,bindata->formfactors_signless[corr_index][index_formfactor(k_general)].back().im) ;			
+				current_GF_err=0.0;
+			}
+			else
+			{
+				COMPUTE_AVERAGE_ERROR_SIGN(bindata->formfactors[corr_index][index_formfactor(k_general)],bindata->sign_equal_time, current_GF_av,  current_GF_err, flag_sign_choice);
+				current_GF_sign_av=current_GF_av/av_sign_eq_time;
+			}
 			formfactors[corr_index][index_formfactor(k_general)].push_back(complex_template<float>(current_GF_sign_av.re,current_GF_sign_av.im ));
 	
 		}
@@ -1598,20 +1959,14 @@ int qmc_observables::rebinning(qmc_observables* bindata, sign_processing flag_si
 	return 1;
 }
 
-void qmc_observables::data_processing_output(char* filename_template, sign_processing flag_sign_choice)
+void qmc_observables::data_processing_output(char* filename_template, bool flag_final_processing, sign_processing flag_sign_choice)
 {
-
 	complex av_sign_eq_time(0.0,0.0), err_sign_eq_time(0.0,0.0);
 	complex av_sign_time_displaced(0.0,0.0), err_sign_time_displaced(0.0,0.0);
-	if(flag_sign_choice== sign_processing::full)
+	if(flag_sign_choice== sign_processing::full || flag_sign_choice== sign_processing::signless)
 	{
-		COMPUTE_AVERAGE_ERROR(sign_equal_time, av_sign_eq_time, err_sign_eq_time);
-		COMPUTE_AVERAGE_ERROR(sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced);
-	}
-	else if(flag_sign_choice== sign_processing::signless)
-	{
-		 av_sign_eq_time=1.0;  err_sign_eq_time=0.0;
-		av_sign_time_displaced=1.0; err_sign_time_displaced=0.0;		
+		COMPUTE_AVERAGE_ERROR(sign_equal_time, av_sign_eq_time, err_sign_eq_time, flag_sign_choice);
+		COMPUTE_AVERAGE_ERROR(sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced, flag_sign_choice);
 	}
 	else
 	{
@@ -1625,7 +1980,7 @@ void qmc_observables::data_processing_output(char* filename_template, sign_proce
 		err_sign_time_displaced=0.0;
 	}
 
-//only temporary code to be compatible with the same postprocessing python script
+
 if(_QMC_corr1)
 {
 
@@ -1671,8 +2026,16 @@ if(_QMC_corr1)
 				if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 				{
 					current_GF_sign_av=current_GF_av/av_sign_time_displaced;
-					current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
-					current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+					if(!flag_final_processing)
+					{
+						current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+						current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+					}
+					else
+					{
+						complex buffer;
+						COMPUTE_AVERAGE_ERROR(single_electron_GF[index_single_electron_GF(true_index,  spin0, spin, sublat0, sublat, time_GF)], buffer,  current_GF_sign_err);				
+					}
 				}
 				else
 				{
@@ -1689,6 +2052,37 @@ if(_QMC_corr1)
 }
 if(N_reg_corr!=0)
 {
+std::vector<complex_template<float>>** double_electron_corr_current;
+
+switch (flag_sign_choice)
+		{
+    		case sign_processing::full:
+        	{
+				double_electron_corr_current= double_electron_corr;
+				break;
+			}
+   			 case sign_processing::only_positive:
+       		{
+				double_electron_corr_current= double_electron_corr_only_positive;
+				break;
+			}
+   			case sign_processing::only_negative:
+      		{
+				double_electron_corr_current= double_electron_corr_only_negative;
+       		 	break;
+			}
+    		case sign_processing::signless:
+       		{
+				double_electron_corr_current= double_electron_corr_signless;
+        		break;
+			}
+   			default:
+       		{;
+        		break;
+			}
+		}
+	
+
 for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 {
 
@@ -1706,7 +2100,7 @@ for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 	
 	fflush(file_out);
 
-	fprintf(file_out, "Single particle GF\n");
+	fprintf(file_out, "Regular 2-electron correlator\n");
 
 	for(int k1=0; k1<LAT_QMC_current->Plat_general->N1; k1++)
 	for(int k2=0; k2<LAT_QMC_current->Plat_general->N2; k2++)
@@ -1724,20 +2118,36 @@ for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 		for(int time_GF=0; time_GF< LAT_QMC_current->Nt; time_GF++)
 		{
 			complex current_GF_av, current_GF_err;
-			COMPUTE_AVERAGE_ERROR_SIGN(double_electron_corr[corr_index][index_2electron_corr(true_index, time_GF)],sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
-
 			complex current_GF_sign_av, current_GF_sign_err;
-			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
-			{
-				current_GF_sign_av=current_GF_av/av_sign_time_displaced;
-				current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
-				current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+
+			if(spatial_double_electron_corr!=NULL)
+			{//this is an indication that it is initial bin data
+				current_GF_sign_av=complex(double_electron_corr_current[corr_index][index_2electron_corr(true_index, time_GF)].back().re,double_electron_corr_current[corr_index][index_2electron_corr(true_index, time_GF)].back().im) ;
+				current_GF_sign_err=0.0;				
 			}
 			else
 			{
-				current_GF_sign_av=current_GF_av;
-				current_GF_sign_err.re= current_GF_err.re;
-				current_GF_sign_err.im= current_GF_err.im;
+				COMPUTE_AVERAGE_ERROR_SIGN(double_electron_corr[corr_index][index_2electron_corr(true_index, time_GF)],sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
+				if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
+				{
+					current_GF_sign_av=current_GF_av/av_sign_time_displaced;
+					if(!flag_final_processing)
+					{
+						current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+						current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+					}
+					else
+					{
+						complex buffer;
+						COMPUTE_AVERAGE_ERROR(double_electron_corr[corr_index][index_2electron_corr(true_index, time_GF)], buffer, current_GF_sign_err);
+					}
+				}
+				else
+				{
+					current_GF_sign_av=current_GF_av;
+					current_GF_sign_err.re= current_GF_err.re;
+					current_GF_sign_err.im= current_GF_err.im;
+				}
 			}
 			fprintf(file_out, "%d\t%d\t%d\t%d\t%d\t%.15le\t%.15le\t%.15le\t%.15le\n", time_GF, spin0, spin, sublat0, sublat, current_GF_sign_av.re,  current_GF_sign_err.re,  current_GF_sign_av.im,  current_GF_sign_err.im);
 		}
@@ -1763,7 +2173,7 @@ for(int corr_index=0; corr_index<N_irreg_corr; corr_index++)
 	
 	fflush(file_out);
 
-	fprintf(file_out, "Single particle GF\n");
+	fprintf(file_out, "Irregular 2-electron correlator\n");
 	int k1=0;
 	int k2=0;
 	{
@@ -1785,8 +2195,16 @@ for(int corr_index=0; corr_index<N_irreg_corr; corr_index++)
 			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
 				current_GF_sign_av=current_GF_av/av_sign_time_displaced;
-				current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
-				current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+				if(!flag_final_processing)
+				{
+					current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+					current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+				}
+				else
+				{
+					complex buffer;
+					COMPUTE_AVERAGE_ERROR(general_electron_corr[corr_index][index_general_electron_corr(time_GF)], buffer, current_GF_sign_err);
+				}
 			}
 			else
 			{
@@ -1820,7 +2238,7 @@ for(int corr_index=0; corr_index<N_ED_corr; corr_index++)
 	
 	fflush(file_out);
 
-	fprintf(file_out, "Single particle GF\n");
+	fprintf(file_out, "ED-defined corelator\n");
 	int k1=0;
 	int k2=0;
 	{
@@ -1841,8 +2259,16 @@ for(int corr_index=0; corr_index<N_ED_corr; corr_index++)
 			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
 				current_GF_sign_av=current_GF_av/av_sign_time_displaced;
-				current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
-				current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+				if(!flag_final_processing)
+				{
+					current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+					current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
+				}
+				else
+				{
+					complex buffer;
+					COMPUTE_AVERAGE_ERROR(ED_corr[corr_index][index_ED_corr(time_GF)], buffer, current_GF_sign_err);
+				}
 			}
 			else
 			{
@@ -1864,6 +2290,39 @@ for(int corr_index=0; corr_index<N_ED_corr; corr_index++)
 //EQUAL TIME OBSERVABLES
 if(N_formfactors!=0)
 {
+
+std::vector<complex_template<float>>** formfactors_current;
+
+switch (flag_sign_choice)
+		{
+    		case sign_processing::full:
+        	{
+				formfactors_current= formfactors;
+				break;
+			}
+   			 case sign_processing::only_positive:
+       		{
+				formfactors_current=formfactors_only_positive;
+				break;
+			}
+   			case sign_processing::only_negative:
+      		{
+				formfactors_current= formfactors_only_negative;
+       		 	break;
+			}
+    		case sign_processing::signless:
+       		{
+				formfactors_current= formfactors_signless;
+        		break;
+			}
+   			default:
+       		{;
+        		break;
+			}
+		}
+
+
+
 for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 {
 
@@ -1891,20 +2350,37 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 		{
 
 			complex current_GF_av, current_GF_err;
-			COMPUTE_AVERAGE_ERROR_SIGN(formfactors[corr_index][index_formfactor(true_index)],sign_equal_time, current_GF_av,  current_GF_err, flag_sign_choice);
-
 			complex current_GF_sign_av, current_GF_sign_err;
-			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
-			{
-				current_GF_sign_av=current_GF_av/av_sign_eq_time;
-				current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_eq_time.re  ,2.0) + pow( current_GF_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
-				current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_eq_time.re  ,2.0) + pow( current_GF_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+			if(spatial_formfactors!=NULL)
+			{//this is an indication that it is initial bin data
+				current_GF_sign_av=complex(formfactors_current[corr_index][index_formfactor(true_index)].back().re,formfactors_current[corr_index][index_formfactor(true_index)].back().im) ;
+				current_GF_sign_err=0.0;				
 			}
 			else
 			{
-				current_GF_sign_av=current_GF_av;
-				current_GF_sign_err.re=current_GF_err.re;
-				current_GF_sign_err.im= current_GF_err.im;
+				COMPUTE_AVERAGE_ERROR_SIGN(formfactors[corr_index][index_formfactor(true_index)],sign_equal_time, current_GF_av,  current_GF_err, flag_sign_choice);
+
+
+				if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
+				{
+					current_GF_sign_av=current_GF_av/av_sign_eq_time;
+					if(!flag_final_processing)
+					{
+						current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_eq_time.re  ,2.0) + pow( current_GF_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+						current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_eq_time.re  ,2.0) + pow( current_GF_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+					}
+					else
+					{
+						complex buffer;
+						COMPUTE_AVERAGE_ERROR(formfactors[corr_index][index_formfactor(true_index)],buffer, current_GF_sign_err);
+					}
+				}
+				else
+				{
+					current_GF_sign_av=current_GF_av;
+					current_GF_sign_err.re=current_GF_err.re;
+					current_GF_sign_err.im= current_GF_err.im;
+				}
 			}
 			fprintf(file_out, "%d\t%d\t%.15le\t%.15le\t%.15le\t%.15le\n", k1,k2, current_GF_sign_av.re,  current_GF_sign_err.re,  current_GF_sign_av.im,  current_GF_sign_err.im);
 		}
@@ -1948,8 +2424,16 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
 				current_particle_number_sign_av=current_particle_number_av/av_sign_eq_time;
-				current_particle_number_sign_err.re=sqrt( pow( current_particle_number_err.re/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
-				current_particle_number_sign_err.im=sqrt( pow( current_particle_number_err.im/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+				if(!flag_final_processing)
+				{
+					current_particle_number_sign_err.re=sqrt( pow( current_particle_number_err.re/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+					current_particle_number_sign_err.im=sqrt( pow( current_particle_number_err.im/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+				}
+				else
+				{
+					complex buffer;
+					COMPUTE_AVERAGE_ERROR(particle_numbers[part_index], buffer,  current_particle_number_sign_err);
+				}
 			}
 			else
 			{
@@ -1970,8 +2454,16 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
 				current_particle_number_sign_av=current_particle_number_av/av_sign_eq_time;
-				current_particle_number_sign_err.re=sqrt( pow( current_particle_number_err.re/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
-				current_particle_number_sign_err.im=sqrt( pow( current_particle_number_err.im/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+				if(!flag_final_processing)
+				{
+					current_particle_number_sign_err.re=sqrt( pow( current_particle_number_err.re/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+					current_particle_number_sign_err.im=sqrt( pow( current_particle_number_err.im/av_sign_eq_time.re  ,2.0) + pow( current_particle_number_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+				}
+				else
+				{
+					complex buffer;
+					COMPUTE_AVERAGE_ERROR(particle_numbers[part_index],buffer, current_particle_number_sign_err);
+				}
 			}
 			else
 			{
@@ -2011,8 +2503,16 @@ if(N_ED_equal_time_observables>0)
 			if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
 			{
 				current_obs_sign_av=current_obs_av/av_sign_eq_time;
-				current_obs_sign_err.re=sqrt( pow( current_obs_err.re/av_sign_eq_time.re  ,2.0) + pow( current_obs_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
-				current_obs_sign_err.im=sqrt( pow( current_obs_err.im/av_sign_eq_time.re  ,2.0) + pow( current_obs_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+				if(!flag_final_processing)
+				{
+					current_obs_sign_err.re=sqrt( pow( current_obs_err.re/av_sign_eq_time.re  ,2.0) + pow( current_obs_av.re* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+					current_obs_sign_err.im=sqrt( pow( current_obs_err.im/av_sign_eq_time.re  ,2.0) + pow( current_obs_av.im* err_sign_eq_time.re/(av_sign_eq_time.re*av_sign_eq_time.re)  ,2.0) );
+				}
+				else
+				{
+					complex buffer;
+					COMPUTE_AVERAGE_ERROR(ED_equal_time_observables[obs_index],buffer, current_obs_sign_err);
+				}
 			}
 			else
 			{
@@ -2066,19 +2566,14 @@ void qmc_observables::histogram_output(std::vector<complex_template<float>>* arr
 
 
 #ifdef   __HDF5_USAGE
-void qmc_observables::data_processing_output_hdf5(H5::H5File* file_output,std::vector<H5::Group>* groups_output, sign_processing flag_sign_choice)
+void qmc_observables::data_processing_output_hdf5(H5::H5File* file_output,std::vector<H5::Group>* groups_output,  bool flag_final_processing, sign_processing flag_sign_choice)
 {
 	complex av_sign_eq_time(0.0,0.0), err_sign_eq_time(0.0,0.0);
 	complex av_sign_time_displaced(0.0,0.0), err_sign_time_displaced(0.0,0.0);
-	if(flag_sign_choice== sign_processing::full)
+	if(flag_sign_choice== sign_processing::full || flag_sign_choice== sign_processing::signless)
 	{
-		COMPUTE_AVERAGE_ERROR(sign_equal_time, av_sign_eq_time, err_sign_eq_time);
-		COMPUTE_AVERAGE_ERROR(sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced);
-	}
-	else if(flag_sign_choice== sign_processing::signless)
-	{
-		 av_sign_eq_time=1.0;  err_sign_eq_time=0.0;
-		av_sign_time_displaced=1.0; err_sign_time_displaced=0.0;		
+		COMPUTE_AVERAGE_ERROR(sign_equal_time, av_sign_eq_time, err_sign_eq_time, flag_sign_choice);
+		COMPUTE_AVERAGE_ERROR(sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced, flag_sign_choice);
 	}
 	else
 	{

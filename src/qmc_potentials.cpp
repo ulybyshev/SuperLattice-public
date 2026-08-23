@@ -561,6 +561,18 @@ bool qmc_potentials_squares::format(FILE* file_input, general_lattice* Plat_in, 
 						nonzero_element_count++;
 					}
 				}
+				//in order to have consistent convention regarding the sign of the eigenvector:
+				if(RE_nonzero_eigenvector_elements[nonzero_count][0]<0.0)
+				{
+					for(int count_eigenvec=0; count_eigenvec<N_RE_nonzero_eigenvector_elements[nonzero_count]; count_eigenvec++)
+						RE_nonzero_eigenvector_elements[nonzero_count][count_eigenvec]*=-1.0;
+
+					for(int count_eigenvec=0; count_eigenvec<N_IM_nonzero_eigenvector_elements[nonzero_count]; count_eigenvec++)
+						IM_nonzero_eigenvector_elements[nonzero_count][count_eigenvec]*=-1.0;
+
+				}
+
+
 				nonzero_count++;
 			}
 		}

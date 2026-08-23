@@ -5,7 +5,7 @@ import sys
 import re
 from ana_tools import find_sim_run_dir, detect_patterns, get_num_lines, find_general_log, observable_name_from_pattern, update_sac_params, update_sac_scripts, trace_spgf, trace_spgf_no_spin, create_bootstrap_samples, plot_sac_and_gf, rebuild_ana_scripts
 from read_in import  read_files_parallel
-from stat_mod import jackknife_reweighting, jackknife_resampling, jackknife_covariance, rebin_data, rebin_data_eq_time, ana_bootstraped
+from stat_mod import jackknife_reweighting, jackknife_resampling, jackknife_covariance, jackknife_covariance_block_provider, rebin_data, rebin_data_eq_time, ana_bootstraped
 
 from save import save_results, save_results_eq_time
 from args_parser import parse_args_error_wrapped, get_nt_from_general_log, get_beta_from_general_log
@@ -118,28 +118,25 @@ def main_time_displaced(config, files, save_path, n_tau, beta, n_boot_for_observ
         
     if not n_boot_for_observable:
         theta_unbiased_real, theta_unbiased_imag, sigma_real, sigma_imag = jackknife_reweighting(all_data,all_signs[:,1,np.newaxis])
-        cov_real, cov_imag = jackknife_covariance(all_data, all_signs[:,1,np.newaxis])
+        cov_block_provider = jackknife_covariance_block_provider(all_data, all_signs[:,1,np.newaxis])
         sign_real, sign_imag, sign_err_real, sign_err_imag = jackknife_resampling(all_signs)
-        sign = sign_real + sign_imag
-        sign_err = sign_err_real + sign_err_imag
+        sign = sign_real + 1j * sign_imag
+        sign_err = sign_err_real + 1j * sign_err_imag
 
         save_results(
             save_path,
             data_idx,
             theta_unbiased_real,
             sigma_real,
-            cov_real,
-            cov_imag,
+            None,
+            None,
             sign,
             sign_err,
             idx_list,
             n_tau,
             beta,
-            config.sac_params_path,
-            config.sac_params_file_name,
-            config.max_ent_binary,
-            config.reanalyze,
-            config.sl_dir
+            config,
+            cov_block_provider=cov_block_provider
         )
     else:
         #Create bootstrapped samples from rebinned data for reweighting analysis with n_boot samples.
@@ -147,10 +144,10 @@ def main_time_displaced(config, files, save_path, n_tau, beta, n_boot_for_observ
         
         for i, (boot_signs, boot_data) in enumerate(bootstrapped_data):
             theta_unbiased_real, theta_unbiased_imag, sigma_real, sigma_imag = jackknife_reweighting(boot_data,boot_signs[:,1,np.newaxis])
-            cov_real, cov_imag = jackknife_covariance(boot_data, boot_signs[:,1,np.newaxis])
+            cov_block_provider = jackknife_covariance_block_provider(boot_data, boot_signs[:,1,np.newaxis])
             sign_real, sign_imag, sign_err_real, sign_err_imag = jackknife_resampling(boot_signs)
-            sign = sign_real + sign_imag
-            sign_err = sign_err_real + sign_err_imag
+            sign = sign_real + 1j * sign_imag
+            sign_err = sign_err_real + 1j * sign_err_imag
             print(f"Saving bootstrap sample {i+1}/{n_boot_for_observable}... to {save_path}/boot_{i+1}")
             save_path_boot = os.path.join(save_path, f"boot_{i+1}")
             save_results(
@@ -158,18 +155,15 @@ def main_time_displaced(config, files, save_path, n_tau, beta, n_boot_for_observ
                 data_idx,
                 theta_unbiased_real,
                 sigma_real,
-                cov_real,
-                cov_imag,
+                None,
+                None,
                 sign,
                 sign_err,
                 idx_list,
                 n_tau,
                 beta,
-                config.sac_params_path,
-                config.sac_params_file_name,
-                config.max_ent_binary,
-                config.reanalyze,
-                config.sl_dir
+                config,
+                cov_block_provider=cov_block_provider,
             )
         
 def main_eq_time(config, files, save_path):

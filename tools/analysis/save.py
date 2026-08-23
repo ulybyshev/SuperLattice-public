@@ -5,10 +5,18 @@ from ana_tools import make_dir, pbr
 import glob
 import fnmatch
 from pathlib import Path
+import subprocess
 
-def save_results(save_path, data_idx, theta_unbiased_real, sigma_real, cov_real, cov_imag, sign, sign_err, idx_list, n_tau, beta, ParameterFilePath, ParameterFileName, MaxEntBinary, reanalyze, superlattice_dir):
+def save_results(save_path, data_idx, theta_unbiased_real, sigma_real, cov_real, cov_imag, sign, sign_err, idx_list, n_tau, beta, config, cov_block_provider=None):
+    ParameterFilePath = config.sac_params_path
+    ParameterFileName = config.sac_params_file_name
+    MaxEntBinary = config.max_ent_binary
+    reanalyze = config.reanalyze
+    superlattice_dir = config.sl_dir
+    sac_cov_bool = config.no_sac_cov
 
-    def create_max_ent_script(current_folder, parameter_file_path, parameter_file_name, max_ent_binary, data_file_path, reanalyze, logs_dir_name="logs_an_cont"):
+
+    def create_max_ent_script(current_folder, parameter_file_path, parameter_file_name, max_ent_binary, data_file_path, reanalyze, sac_cov_bool, sac_cov_path, logs_dir_name="logs_an_cont"):
         """
         Erstellt ein MaxEnt-Skript für analytische Fortsetzung.
         
@@ -43,11 +51,16 @@ def save_results(save_path, data_idx, theta_unbiased_real, sigma_real, cov_real,
         # Skript erstellenx
         script_path = os.path.join(current_folder, 'run_ana_cont_script.sh')
         
-        with open(script_path, 'w') as f:
-            f.write(f'nohup {max_ent_binary} \\\n\t -AC_parameters {os.path.join(current_folder, parameter_file_name)} \\\n\t -logs {max_ent_dir} \\\n\t -AC_input_corr {data_file_path} &\n')
-        
+        if sac_cov_bool:
+            with open(script_path, 'w') as f:
+                f.write(f'nohup {max_ent_binary} \\\n\t -AC_parameters {os.path.join(current_folder, parameter_file_name)} \\\n\t -logs {max_ent_dir} \\\n\t -AC_input_corr {data_file_path} &\n')
+        else:
+            with open(script_path, 'w') as f:
+                f.write(f'nohup {max_ent_binary} \\\n\t -AC_parameters {os.path.join(current_folder, parameter_file_name)} \\\n\t -logs {max_ent_dir} \\\n\t -AC_input_corr {data_file_path}\\\n\t -AC_covariance {sac_cov_path} &\n')
+
         # Berechtigungen setzen
-        os.system(f"chmod +rwx {script_path}")
+        subprocess.run(["chmod","+rwx",f"{script_path}"])
+        # os.system(f"chmod +rwx {script_path}")
 
     def overwrite_default_param_placeholders(parameter_file_path, nt, beta):
         beta_value = beta
@@ -69,14 +82,16 @@ def save_results(save_path, data_idx, theta_unbiased_real, sigma_real, cov_real,
     # Save Sign Statistics
     labels = [
         "Sign_EqTime",
-        "Sign_TimeDisplaced",
-        "Sign_TimeDisplaced_Real",
-        "Sign_TimeDisplaced_Imag"
+        "Sign_TimeDisplaced"
     ]
     with open(os.path.join(save_path, "sign_means_and_errors.txt"), "w") as f:
-        f.write(f"{'Quantity':<20} {'Mean':>15} {'SEM':>15}\n")
+        f.write(f"{'Quantity':<20} {'Mean_Re':>15} {'Mean_Im':>15} {'SEM_Re':>15} {'SEM_Im':>15}\n")
         for label, signmean, signsem in zip(labels, sign, sign_err):
-            f.write(f"{label:<20} {signmean:15.6e} {signsem:15.6e}\n")
+            f.write(
+                f"{label:<20} "
+                f"{np.real(signmean):15.6e} {np.imag(signmean):15.6e} "
+                f"{np.real(signsem):15.6e} {np.imag(signsem):15.6e}\n"
+            )
             
     for i, Kvec in enumerate(data_idx):
         # Sicherstellen, dass wir nicht out-of-bounds lesen
@@ -123,12 +138,18 @@ def save_results(save_path, data_idx, theta_unbiased_real, sigma_real, cov_real,
             obs_comp_count = theta_unbiased_real.shape[1]
             obs_start = i * obs_comp_count
             obs_end = (i + 1) * obs_comp_count
-            obs_cov_real = cov_real[obs_start:obs_end, obs_start:obs_end]
-            obs_cov_imag = cov_imag[obs_start:obs_end, obs_start:obs_end]
+            if cov_block_provider is not None:
+                global_start = obs_start + start_idx
+                global_end = obs_start + end_idx
+                CovAtBlock_real, CovAtBlock_imag = cov_block_provider(global_start, global_end)
+            else:
+                obs_cov_real = cov_real[obs_start:obs_end, obs_start:obs_end]
+                obs_cov_imag = cov_imag[obs_start:obs_end, obs_start:obs_end]
 
-            CovAtBlock_real = obs_cov_real[start_idx:end_idx, start_idx:end_idx]
-            CovAtBlock_imag = obs_cov_imag[start_idx:end_idx, start_idx:end_idx]
-            np.savetxt(os.path.join(CurrentFolder, GFName + "_covariance_real.txt"), CovAtBlock_real, fmt="%.10e", delimiter="\t")
+                CovAtBlock_real = obs_cov_real[start_idx:end_idx, start_idx:end_idx]
+                CovAtBlock_imag = obs_cov_imag[start_idx:end_idx, start_idx:end_idx]
+            sac_cov_path_real = os.path.join(CurrentFolder, GFName + "_covariance_real.txt")
+            np.savetxt(sac_cov_path_real, CovAtBlock_real, fmt="%.10e", delimiter="\t")
             #np.savetxt(os.path.join(CurrentFolder, GFName + "_covariance_imag.txt"), CovAtBlock_imag, fmt="%.10e", delimiter="\t")
 
 
@@ -157,7 +178,7 @@ def save_results(save_path, data_idx, theta_unbiased_real, sigma_real, cov_real,
 
                     if not os.path.isfile(ParameterFilePath):
                         default_param_file = os.path.join(superlattice_dir, "tools/analysis/res/parameter_an_cont_default.txt")
-                        os.system(f"cp {default_param_file} {ParameterFilePath}")
+                        subprocess.run(["cp",f"{default_param_file}",f"{ParameterFilePath}"])
 
                     overwrite_default_param_placeholders(ParameterFilePath, n_tau, beta)
 
@@ -170,7 +191,10 @@ def save_results(save_path, data_idx, theta_unbiased_real, sigma_real, cov_real,
                     MaxEntBinary,
                     FilePath_real,
                     reanalyze,
+                    sac_cov_bool,
+                    sac_cov_path_real,
                 )
+
     print("Done!\n")
 
 def save_results_eq_time(save_path, data_idx, theta_unbiased_real, theta_unbiased_imag, sigma_real, sigma_imag, cov_real, cov_imag, sign, sign_err, reanalyze):

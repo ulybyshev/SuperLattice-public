@@ -1,6 +1,7 @@
 #include "observables/operators.h"
 #include "observables/current_correlator.h"
 #include "QMC/qmc_openmp.h"
+#include "QMC/dense_matrix_blas.h"
 
 int current_correlator::object_count=0; 
 
@@ -25,17 +26,9 @@ current_correlator::~current_correlator()
 		gsl_matrix_complex_free(wavefunctions);
 		gsl_vector_free(spectrum);
 
-		delete[] elements_Ja;
-		delete[] elements_Jb;
-		delete[] Ja_1st_index;
-		delete[] Ja_2nd_index;
-		delete[] Jb_1st_index;
-		delete[] Jb_2nd_index;
-
 	}
 	fclose(current_log_file);
 }
-
 
 
 //the hamiltonian should be already diagonalized
@@ -48,6 +41,7 @@ bool current_correlator::prepare_for_computation(int index_pair) //prepares euge
 		return false;
 	}
 
+	internal_index_pair=index_pair;
 	//definition of the spin symmetry
 	if(!Plat->spin_symmetry_detection())
 	{
@@ -147,12 +141,19 @@ bool current_correlator::prepare_for_computation(int index_pair) //prepares euge
 			complex wf2=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,count1,1)), 
 										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,count1,1)));
 
+
+			complex wf3=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,count1,2)), 
+										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,count1,2)));
+
+			complex wf4=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,count1,3)), 
+										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,count1,3)));
+
 			int orbital_count=Plat->index_spin_orbital(count1);
 
    			fprintf(current_log_file,"%.15le\t%.15le\t%.15le\t", 
     	    Plat->array_of_spin_orbitals[orbital_count].cart_x, Plat->array_of_spin_orbitals[orbital_count].cart_y,
     	    Plat->array_of_spin_orbitals[orbital_count].cart_z);
-			fprintf(current_log_file,"%.15le\t%.15le\t%.15le\t%.15le\t",fabs(wf1),phase(wf1),fabs(wf2),phase(wf2));
+			fprintf(current_log_file,"%.15le\t%.15le\t%.15le\t%.15le\t%.15le\t%.15le\t%.15le\t%.15le\t",fabs(wf1),phase(wf1),fabs(wf2),phase(wf2), fabs(wf3),phase(wf3),fabs(wf4),phase(wf4));
 			fprintf(current_log_file, "\n");fflush(current_log_file);
 			fflush(current_log_file);
 		}
@@ -306,61 +307,6 @@ bool current_correlator::prepare_for_computation(int index_pair) //prepares euge
 		flag_data_prepared=true;
 
 
-		fprintf(current_log_file, "Start of sparse matrix fillinf\n");fflush(current_log_file);
-		N_Ja_elements=0;
-		N_Jb_elements=0;
-		//filling sparse matrixes
-		for(int count_p1=0;count_p1<matrix_size;count_p1++)
-		for(int count_q1=0;count_q1<matrix_size;count_q1++)
-		{
-			complex J_p1_q1=complex(GSL_REAL(gsl_matrix_complex_get(current_matrixA,count_p1, count_q1)), 
-										GSL_IMAG(gsl_matrix_complex_get(current_matrixA,count_p1, count_q1)));
-			if(fabs(J_p1_q1)>_TOLERANCE_ZERO_HOPPING)
-			    N_Ja_elements++;
-
-
-			J_p1_q1=complex(GSL_REAL(gsl_matrix_complex_get(current_matrixB,count_p1, count_q1)), 
-										GSL_IMAG(gsl_matrix_complex_get(current_matrixB,count_p1, count_q1)));
-			if(fabs(J_p1_q1)>_TOLERANCE_ZERO_HOPPING)
-			    N_Jb_elements++;
-		}
-		elements_Ja=new complex[N_Ja_elements];
-		elements_Jb=new complex[N_Jb_elements];
-		Ja_1st_index=new int [N_Ja_elements];
-		Ja_2nd_index=new int [N_Ja_elements];
-		Jb_1st_index=new int [N_Jb_elements];
-		Jb_2nd_index=new int [N_Jb_elements];
-		fprintf(current_log_file, "N_elementsA=%d \t N_elementsB=%d\n", N_Ja_elements, N_Jb_elements);fflush(current_log_file);
-
-		int sparse_matrix_indexA=0;
-		int sparse_matrix_indexB=0;
-		for(int count_p1=0;count_p1<matrix_size;count_p1++)
-		for(int count_q1=0;count_q1<matrix_size;count_q1++)
-		{
-			complex J_p1_q1=complex(GSL_REAL(gsl_matrix_complex_get(current_matrixA,count_p1, count_q1)), 
-										GSL_IMAG(gsl_matrix_complex_get(current_matrixA,count_p1, count_q1)));
-			if(fabs(J_p1_q1)>_TOLERANCE_ZERO_HOPPING)
-			{
-			    elements_Ja[sparse_matrix_indexA]=J_p1_q1;
-			    Ja_1st_index[sparse_matrix_indexA]=count_p1;
-			    Ja_2nd_index[sparse_matrix_indexA]=count_q1;
-			    sparse_matrix_indexA++;
-			}
-
-
-			J_p1_q1=complex(GSL_REAL(gsl_matrix_complex_get(current_matrixB,count_p1, count_q1)), 
-										GSL_IMAG(gsl_matrix_complex_get(current_matrixB,count_p1, count_q1)));
-			if(fabs(J_p1_q1)>_TOLERANCE_ZERO_HOPPING)
-			{
-			    elements_Jb[sparse_matrix_indexB]=J_p1_q1;
-			    Jb_1st_index[sparse_matrix_indexB]=count_p1;
-			    Jb_2nd_index[sparse_matrix_indexB]=count_q1;
-			    sparse_matrix_indexB++;
-			}
-		}
-		fprintf(current_log_file, "N_elementsA_control=%d \t N_elementsB_control=%d\n", sparse_matrix_indexA, sparse_matrix_indexB);fflush(current_log_file);
-    
-
 
 		{
 			FILE* current_output_fileA=fopen_my("current_controlA.txt", "w");
@@ -377,28 +323,110 @@ bool current_correlator::prepare_for_computation(int index_pair) //prepares euge
 }
 
 
-complex current_correlator::euclidean_propagator(double euclidean_time, int spatial_index1, int spatial_index2)//G((0, spatial_index1), (euclidena_time, spatial_idnex2))
+complex current_correlator::euclidean_propagator_inv(double euclidean_time, int spatial_index1, int spatial_index2)
+//G((0, spatial_index1), (euclidena_time, spatial_idnex2)) with correction according to the convention for the order of operators, to match QMC results
 {
 	complex result=0.0;
+	double order_corrected_eu_time=0.0;
+	double order_corrected_sign=1.0;
+
+
+	if(local_spin_symmetry)
+	{
+		if(spatial_index1>=matrix_size && spatial_index2>=matrix_size)
+		{
+			spatial_index1-=matrix_size;
+			spatial_index2-=matrix_size;
+		}
+		else if (( spatial_index1<matrix_size && spatial_index2>=matrix_size ) || ( spatial_index1>=matrix_size && spatial_index2<matrix_size )  )
+		{
+			return 0.0;
+		}
+	}
+
+	if(fabs(euclidean_time)<_TOLERANCE_ZERO_HOPPING)
+	{
+		order_corrected_eu_time=0.0;
+		order_corrected_sign=1.0;
+	}
+	else
+	{
+		order_corrected_eu_time=euclidean_time;
+		order_corrected_sign=-1.0;
+	}
+
+
 	for(int count_E=0;count_E<matrix_size;count_E++)
 	{
 		double energy=gsl_vector_get(spectrum, count_E);
 		if(fabs(energy)<_observablesEnergy_min)
 			continue;
-
-		double G_E=exp(-euclidean_time*energy)/(1.0+exp(-beta*energy));
+		
+		double G_E=order_corrected_sign*exp(-order_corrected_eu_time*energy)/(1.0+exp(-beta*energy));
 		complex lambda_index1=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,spatial_index1, count_E)), 
 										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,spatial_index1, count_E)));
 
 		complex lambda_index2=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,spatial_index2, count_E)), 
 										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,spatial_index2, count_E)));
 
-		result=result+G_E*lambda_index1*~lambda_index2;
+		result=result+G_E*lambda_index1*(~lambda_index2);
 	}
 	return result;
 }
 
 
+
+
+complex current_correlator::euclidean_propagator(double euclidean_time, int spatial_index1, int spatial_index2)
+//G(euclidean_time, spatial_index1), (0, spatial_idnex2)) with correction according to the convention for the order of operators, to match QMC results
+{
+	complex result=0.0;
+	double order_corrected_eu_time=0.0;
+
+	if(local_spin_symmetry)
+	{
+		if(spatial_index1>=matrix_size && spatial_index2>=matrix_size)
+		{
+			spatial_index1-=matrix_size;
+			spatial_index2-=matrix_size;
+		}
+		else if (( spatial_index1<matrix_size && spatial_index2>=matrix_size ) || ( spatial_index1>=matrix_size && spatial_index2<matrix_size )  )
+		{
+			return 0.0;
+		}
+	}
+			
+	if(fabs(euclidean_time)<_TOLERANCE_ZERO_HOPPING)
+		order_corrected_eu_time=0.0;
+	else
+		order_corrected_eu_time=beta-euclidean_time;
+	
+
+	for(int count_E=0;count_E<matrix_size;count_E++)
+	{
+		double energy=gsl_vector_get(spectrum, count_E);
+		if(fabs(energy)<_observablesEnergy_min)
+			continue;
+		
+		double G_E=exp(-order_corrected_eu_time*energy)/(1.0+exp(-beta*energy));
+		complex lambda_index1=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,spatial_index1, count_E)), 
+										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,spatial_index1, count_E)));
+
+		complex lambda_index2=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,spatial_index2, count_E)), 
+										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,spatial_index2, count_E)));
+
+		result=result+G_E*lambda_index1*(~lambda_index2);
+	}
+	return result;
+}
+
+
+
+
+
+
+
+ 
 void current_correlator::correlator_output(int N_points, FILE* file_out)//output of correlator for i=0... N_points-1 assuming the step in Euclidean time equal to delta_t=beta/N_points
 {
 	fprintf(file_out, "#energy_min=%.15le\n#time\tC_jj_disconnected\tC_jj_connected\tC_jj_all\n", _observablesEnergy_min);fflush(file_out);
@@ -407,64 +435,51 @@ void current_correlator::correlator_output(int N_points, FILE* file_out)//output
 	complex* correlator_disconnected =new complex[N_points];
 	complex* correlator_connected =new complex[N_points];
 
+	//preparation of euclidean propagator matrix at zero time
+	complex_square_dense_matrix GF0(2*matrix_size);
+	for(int count_q0=0;count_q0<2*matrix_size;count_q0++)
+	for(int count_q1=0;count_q1<2*matrix_size;count_q1++)
+	{
+		GF0.set_element(count_q0, count_q1, euclidean_propagator(0.0, count_q0, count_q1));
+	}
 
-		int number_parallel_threads_local=preferrable_number_threads_linalg(N_points,2LL* N_Ja_elements*N_Jb_elements);
+	irregular_2el_operator* fin_operators[2];
+	
+	fin_operators[0]=&(TB_operators_observables.irreg_time_obs_op_list[TB_operators_observables.corr_irreg_op1_list[internal_index_pair]]);
+	fin_operators[1]=&(TB_operators_observables.irreg_time_obs_op_list[TB_operators_observables.corr_irreg_op2_list[internal_index_pair]]);
+
+		int number_parallel_threads_local=preferrable_number_threads_linalg(N_points,2LL* fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size());
 		parallel_for(N_points, number_parallel_threads_local, [&](int time_index) {		
 
 		double euclidean_time=delta_t*(double)time_index;
 		correlator_disconnected[time_index]=0.0;
 		correlator_connected[time_index]=0.0;
 
-
-		for(int count_a=0;count_a<N_Ja_elements;count_a++)
+		for(int link1=0; link1<fin_operators[0]->link_list.size(); link1++)
+		for(int link2=0; link2<fin_operators[1]->link_list.size(); link2++)
 		{
 
-			int count_p0=Ja_1st_index[count_a];
-			int count_q0=Ja_2nd_index[count_a];
-			complex J_p0_q0=elements_Ja[count_a];
-			
-			for(int count_b=0;count_b<N_Jb_elements;count_b++)
-			{
-			    int count_p1=Jb_1st_index[count_b];
-			    int count_q1=Jb_2nd_index[count_b];
+				complex GF_tt_m1p1=GF0.get_element(fin_operators[0]->link_list[link1].index2_full, fin_operators[0]->link_list[link1].index1_full);
+				complex GF_00_p2m2=GF0.get_element( fin_operators[1]->link_list[link2].index1_full, fin_operators[1]->link_list[link2].index2_full);
+				complex GF_0t_p2p1=euclidean_propagator_inv(euclidean_time, fin_operators[1]->link_list[link2].index1_full, fin_operators[0]->link_list[link1].index1_full);
+				complex GF_t0_m1m2=euclidean_propagator(euclidean_time,  fin_operators[0]->link_list[link1].index2_full, fin_operators[1]->link_list[link2].index2_full);
 
+				double delta1= (fin_operators[0]->link_list[link1].index1_full==fin_operators[0]->link_list[link1].index2_full) ? 1.0 : 0.0 ;
+				double delta2= (fin_operators[1]->link_list[link2].index1_full==fin_operators[1]->link_list[link2].index2_full) ? 1.0 : 0.0 ;
 
-			    complex J_p1_q1=elements_Jb[count_b];
-
+				complex time0_term(0.0,0.0);
+				if(time_index==0 && fin_operators[0]->link_list[link1].index1_full==fin_operators[1]->link_list[link2].index1_full)
 				{
-							complex GF_tt_q1p1=euclidean_propagator(0.0,      count_q0, count_p0);
-							complex GF_00_p2q2=euclidean_propagator(0.0,      count_p1, count_q1);
-							complex GF_0t_p2p1=-euclidean_propagator(beta-euclidean_time,  count_p1, count_p0);
-							if(time_index==0)
-								GF_0t_p2p1=euclidean_propagator(0.0,    count_p1, count_p0);
-							complex GF_t0_q1q2=euclidean_propagator(euclidean_time,     count_q0,count_q1);
-
-							double delta1= (count_p0==count_q0) ? 1.0 : 0.0 ;
-							double delta2= (count_p1==count_q1) ? 1.0 : 0.0 ;
-
-							complex time0_term(0.0,0.0);
-							if(time_index==0 && count_p0==count_p1)
-							{
-								time0_term=euclidean_propagator(0.0, count_q0, count_q1);
-							}
-
-							correlator_disconnected[time_index]=correlator_disconnected[time_index]+J_p0_q0*~J_p1_q1*(GF_tt_q1p1*GF_00_p2q2  - delta1*GF_00_p2q2 - delta2*GF_tt_q1p1 + delta1*delta2 + time0_term);
-							correlator_connected[time_index]=correlator_connected[time_index]+J_p0_q0*~J_p1_q1*(- GF_0t_p2p1*GF_t0_q1q2);
-
+					time0_term=GF0.get_element( fin_operators[0]->link_list[link1].index2_full, fin_operators[1]->link_list[link2].index2_full);
 				}
 
-			}
+				correlator_connected[time_index]=correlator_connected[time_index] + fin_operators[0]->link_list[link1].J*(~fin_operators[1]->link_list[link2].J)*( - GF_0t_p2p1*GF_t0_m1m2 );
+				correlator_disconnected[time_index]=correlator_disconnected[time_index] + fin_operators[0]->link_list[link1].J*(~fin_operators[1]->link_list[link2].J)*	(GF_tt_m1p1*GF_00_p2m2  - delta1*GF_00_p2m2 - delta2*GF_tt_m1p1 + delta1*delta2 + time0_term);
+		}
 
-		}
-		if(local_spin_symmetry)
-		{
-			//SPIN SYMMETRY IS ASSUMED - FINAL RESULT IS MULTIPLIED BY 2
-			correlator_connected[time_index]=2.0*correlator_connected[time_index];
-			correlator_disconnected[time_index]=2.0*correlator_disconnected[time_index];
-		}
-	
+		
 	});
-
+	
 	for(int time_index=0;time_index<N_points;time_index++)
 	{
 			double euclidean_time=delta_t*(double)time_index;
@@ -524,77 +539,120 @@ void current_correlator::current_output(FILE* file_out, bool flagAB)//output of 
 
 
 
+
 void current_correlator::conductivity_output(int N_intervals, FILE* file_out_complete, FILE* file_out_bins)
 {
 	//creation of frequencies
 	double * omega_array=new double[N_intervals];
-	double * sigma_array=new double[N_intervals];
+	complex * sigma_odd_array=new complex[N_intervals];
+	complex * sigma_even_array=new complex[N_intervals];
 	int * count_array=new int[N_intervals];
 
 	//arrays for unique values of omegas and C coefficients
 	double* omega_unique=new double[matrix_size*matrix_size];
-	double* C_unique=(double*) calloc(matrix_size*matrix_size, sizeof(double));
+	complex* C_unique_odd=(complex*) calloc(matrix_size*matrix_size, sizeof(complex));
+	complex* C_unique_even=(complex*) calloc(matrix_size*matrix_size, sizeof(complex));
 	long int N_unique=0;
 
-
-
-	complex** A_coef=new complex*[matrix_size];
-	complex** B_coef=new complex*[matrix_size];
+	complex** A1_coef=new complex*[matrix_size];
+	complex** B1_coef=new complex*[matrix_size];
 
 	for(int coef_count=0; coef_count<matrix_size; coef_count++)
 	{
-		A_coef[coef_count]=new complex[matrix_size];
-		B_coef[coef_count]=new complex[matrix_size];
+		A1_coef[coef_count]=new complex[matrix_size];
+		B1_coef[coef_count]=new complex[matrix_size];
 	}
 	
 	fprintf(current_log_file, "\n\n\nCalculation of conductivity");
+
+	irregular_2el_operator* fin_operators[2];
+	
+	fin_operators[0]=&(TB_operators_observables.irreg_time_obs_op_list[TB_operators_observables.corr_irreg_op1_list[internal_index_pair]]);
+	fin_operators[1]=&(TB_operators_observables.irreg_time_obs_op_list[TB_operators_observables.corr_irreg_op2_list[internal_index_pair]]);
+
+	//calculation of constant shift coming from disconneced diagram at finite T
+	complex current_shift=0.0;
+	{	
+		//preparation of euclidean propagator matrix at zero time
+		complex_square_dense_matrix GF0(2*matrix_size);//automatically takes ito account 2  spin components
+		for(int count_q0=0;count_q0<2*matrix_size;count_q0++)
+		for(int count_q1=0;count_q1<2*matrix_size;count_q1++)
+		{
+			GF0.set_element(count_q0, count_q1, euclidean_propagator(0.0, count_q0, count_q1));
+		}
+
+		for(int link1=0; link1<fin_operators[0]->link_list.size(); link1++)
+		for(int link2=0; link2<fin_operators[1]->link_list.size(); link2++)
+		{
+				complex GF_tt_m1p1=GF0.get_element(fin_operators[0]->link_list[link1].index2_full, fin_operators[0]->link_list[link1].index1_full);
+				complex GF_00_p2m2=GF0.get_element( fin_operators[1]->link_list[link2].index1_full, fin_operators[1]->link_list[link2].index2_full);
+				
+				double delta1= (fin_operators[0]->link_list[link1].index1_full==fin_operators[0]->link_list[link1].index2_full) ? 1.0 : 0.0 ;
+				double delta2= (fin_operators[1]->link_list[link2].index1_full==fin_operators[1]->link_list[link2].index2_full) ? 1.0 : 0.0 ;
+
+				current_shift=current_shift + fin_operators[0]->link_list[link1].J*(~fin_operators[1]->link_list[link2].J)*	(GF_tt_m1p1*GF_00_p2m2  - delta1*GF_00_p2m2 - delta2*GF_tt_m1p1 + delta1*delta2 );
+		}
+	}
+			
+	fprintf(current_log_file, "\nconstant_shift from disconnected diagram =%.15le  + I %.15le \n", current_shift.re, current_shift.im);
 
 	for(int count_E1=0;count_E1<matrix_size;count_E1++)
 	{ 
 		fprintf(current_log_file, "#E_count=%d out of %d \n", count_E1, matrix_size);fflush(current_log_file);
 	
-		int number_parallel_threads_local=preferrable_number_threads_linalg(matrix_size,2LL* matrix_size*N_Ja_elements*N_Jb_elements);
+		int number_parallel_threads_local=preferrable_number_threads_linalg(matrix_size,2LL* matrix_size*fin_operators[0]->link_list.size()*fin_operators[1]->link_list.size());
 		parallel_for(matrix_size, number_parallel_threads_local, [&](int count_E2) {		
 		
-		A_coef[count_E1][count_E2]=0.0;
-		B_coef[count_E1][count_E2]=0.0;
+		A1_coef[count_E1][count_E2]=0.0;
+		B1_coef[count_E1][count_E2]=0.0;
+
+				for(int link1=0; link1<fin_operators[0]->link_list.size(); link1++)
+				{
+					int spatial_index2=fin_operators[0]->link_list[link1].index1_full;
+					int spatial_index3=fin_operators[0]->link_list[link1].index2_full; 
+
+					//spin degrees of freedom is the same in two wavefunctions in GF, then if local spin symmetry is present - only one spin connected is taken into account - and 
+					//then the whole results is multiplied by 2 in the end
+					if(local_spin_symmetry && (spatial_index2>=matrix_size || spatial_index3>=matrix_size))
+					{		
+						continue;
+					}
+					else
+					{
+						complex lambda_index1=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,spatial_index2, count_E1)), 
+										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,spatial_index2, count_E1)));
+						complex lambda_index4=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,spatial_index3, count_E2)), 
+										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,spatial_index3, count_E2)));
+						A1_coef[count_E1][count_E2]=A1_coef[count_E1][count_E2]+fin_operators[0]->link_list[link1].J*~lambda_index1*(lambda_index4);
+					}
+				}
 
 
-		for(int count_a=0;count_a<N_Ja_elements;count_a++)
-		{
-
-			int count_p1=Ja_1st_index[count_a];
-			int count_q1=Ja_2nd_index[count_a];
-			complex lambda1_indexP=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,count_p1, count_E1)), 
-										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,count_p1, count_E1)));
-
-			complex lambda2_indexQ=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,count_q1, count_E2)), 
-										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,count_q1, count_E2)));
-
-			A_coef[count_E1][count_E2]=A_coef[count_E1][count_E2]+(lambda1_indexP*~lambda2_indexQ*elements_Ja[count_a]);
-		}
-
-		for(int count_b=0;count_b<N_Jb_elements;count_b++)
-		{
-
-				int count_p0=Jb_1st_index[count_b];
-				int count_q0=Jb_2nd_index[count_b];
-
-				complex lambda1_indexQ=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,count_q0, count_E1)), 
-										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,count_q0, count_E1)));
-
-				complex lambda2_indexP=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,count_p0, count_E2)), 
-										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,count_p0, count_E2)));
+			for(int link2=0; link2<fin_operators[1]->link_list.size(); link2++)
+			{				
 			
-				B_coef[count_E1][count_E2]=B_coef[count_E1][count_E2]+(lambda2_indexP*~lambda1_indexQ*elements_Jb[count_b]);
-		}
+					int spatial_index1=fin_operators[1]->link_list[link2].index1_full; 				
+					int spatial_index4=fin_operators[1]->link_list[link2].index2_full;
+
+					if(local_spin_symmetry && (spatial_index1>=matrix_size || spatial_index4>=matrix_size))
+					{		
+						continue;
+					}
+					else
+					{
+						complex lambda_index2=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,spatial_index1, count_E1)), 
+										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,spatial_index1, count_E1)));
+
+						complex lambda_index3=complex(GSL_REAL(gsl_matrix_complex_get(wavefunctions,spatial_index4, count_E2)), 
+										GSL_IMAG(gsl_matrix_complex_get(wavefunctions,spatial_index4, count_E2)));
+						
+						B1_coef[count_E1][count_E2]=B1_coef[count_E1][count_E2]+(~fin_operators[1]->link_list[link2].J)*(lambda_index2)*~lambda_index3;
+					}				
+			}
 
 	});
 
-
-
 	}
-
 
 
 	double total_omega_bandwith;
@@ -607,61 +665,165 @@ void current_correlator::conductivity_output(int N_intervals, FILE* file_out_com
 	for(int count_omega=0; count_omega<N_intervals; count_omega++)
 	{
 		omega_array[count_omega]=interval_width*0.5+(double)count_omega*interval_width;
-		sigma_array[count_omega]=0.0;
+		sigma_odd_array[count_omega]=0.0;
+		sigma_even_array[count_omega]=0.0;
 		count_array[count_omega]=0;
 	}
-	fprintf(file_out_bins, "#omega_interval_start\t omega_interval_center\tomega_interval_end\taverage_conductivity\tnumber_counts\n");fflush(file_out_bins);
+	fprintf(file_out_bins, "#omega_interval_start\t omega_interval_center\tomega_interval_end\taverage_even_spectral_function_re_im\taverage_odd_spectral_function_re_im\tnumber_counts\n");fflush(file_out_bins);
 
 	unsigned long int global_omega_index=0;
-	fprintf(file_out_complete, "#global_index\tomega\tC_omega\n");fflush(file_out_complete);
-	for(int count_E1=0;count_E1<matrix_size;count_E1++)
-	for(int count_E2=0;count_E2<matrix_size;count_E2++)
-	{	
-		double current_E1=gsl_vector_get(spectrum, count_E1);
-		double current_E2=gsl_vector_get(spectrum, count_E2);
+	fprintf(file_out_complete, "#global_index\tomega\tC_omega_even_re_im\tC_omega_odd_re_im\n");fflush(file_out_complete);
 
-		double global_omega_value=fabs(current_E1-current_E2);
-
-		if(fabs(current_E1)<_observablesEnergy_min || fabs(current_E2)<_observablesEnergy_min)
-			continue;
-
-
-		long int current_unique_index=-1;
-		//check that this omega value is not among already included in the omega_unique array
-		for(long int count_unique=0; count_unique<N_unique;count_unique++)
-		{	
-			if(fabs(global_omega_value-omega_unique[count_unique])<1.0e-10)
-			{
-				current_unique_index=count_unique;
-				break;
-			}
-		}
-		if(current_unique_index<0)
-		{
-			current_unique_index=N_unique;
-			omega_unique[current_unique_index]=global_omega_value;
-			N_unique++;
-		}
-
-		double C_global_omega_value=0.0;
-		
-		
-					
-					double J_lambda_factor=(A_coef[count_E1][count_E2]*B_coef[count_E1][count_E2]).re;
-					double E_factor=0.0;
-					if(fabs(current_E2-current_E1)<_TOLERANCE_ZERO_HOPPING)
-						E_factor=(fabs(beta)/((1.0+exp(-current_E1*beta))*(1.0+exp(current_E2*beta))))*(__PI/(2.0));
-					else
-						E_factor=(fabs(exp(-current_E1*beta)-exp(-current_E2*beta))/((1.0+exp(-current_E1*beta))*(1.0+exp(-current_E2*beta))))*(__PI/(2.0*fabs(current_E2-current_E1)));
-					C_global_omega_value+=E_factor*J_lambda_factor;
-
-
-		global_omega_index++;
-	
-
-		C_unique[current_unique_index]+=C_global_omega_value;
-
+	//adding constant shift from disconnected diagrams to the set of delta functions
+	{
+		N_unique=1;
+		omega_unique[0]=0.0;
+		C_unique_even[0]=current_shift*(beta/2.0)/(1.0/__PI);
+		C_unique_odd[0]=0.0;
 	}
+
+
+		{
+			for(int count_E1_pre=0;count_E1_pre<matrix_size;count_E1_pre++)
+			for(int count_E2_pre=count_E1_pre;count_E2_pre<matrix_size;count_E2_pre++)
+			{	
+				double current_E1_pre=gsl_vector_get(spectrum, count_E1_pre);
+				double current_E2_pre=gsl_vector_get(spectrum, count_E2_pre);
+
+				double current_E1, current_E2;
+				int count_E1, count_E2;
+				if(current_E1_pre>current_E2_pre)
+				{
+					current_E1=current_E1_pre;
+					current_E2=current_E2_pre;
+					count_E1=count_E1_pre;
+					count_E2=count_E2_pre;
+				}
+				else
+				{
+					current_E1=current_E2_pre;
+					current_E2=current_E1_pre;	
+					count_E1=count_E2_pre;
+					count_E2=count_E1_pre;		
+				}
+			
+				if(fabs(current_E1)<_observablesEnergy_min || fabs(current_E2)<_observablesEnergy_min)
+					continue;
+
+
+				double E_av=0.5*(current_E2+current_E1);
+				double delta_E=current_E1-current_E2;
+
+				long int current_unique_index=-1;
+				//check that this omega value is not among already included in the omega_unique array
+				for(long int count_unique=0; count_unique<N_unique;count_unique++)
+				{	
+					if(fabs(delta_E-omega_unique[count_unique])<1.0e-10)
+					{
+						current_unique_index=count_unique;
+						break;
+					}
+				}
+				if(current_unique_index<0)
+				{
+					current_unique_index=N_unique;
+					omega_unique[current_unique_index]=delta_E;
+					N_unique++;
+				}
+
+				double f1Pf2=0;
+				double f1Mf2=0;
+				if(delta_E<_TOLERANCE_ZERO_HOPPING)
+				{
+					if(fabs(delta_E*0.5*beta)>current_exp_argument_limit || fabs(E_av*beta)>current_exp_argument_limit)
+						f1Pf2=0.0;
+					else
+						f1Pf2=(beta/2.0)/(cosh(delta_E*0.5*beta)+cosh(E_av*beta) )/(1.0/__PI);
+
+					f1Mf2= 0.0 ;
+				}
+				else
+				{
+					double cosh_ratio;
+					bool flag_fX_computed=false;
+					if(fabs(E_av*beta)>current_exp_argument_limit && fabs(delta_E*beta/2.0)>current_exp_argument_limit)
+					{
+						double cosh_delta=fabs(E_av*beta) - fabs(delta_E*beta/2.0);
+						if(fabs(cosh_delta)>current_exp_argument_limit )
+						{
+							if(cosh_delta>0.0)
+							{//infinitely large cosh_ratio
+								f1Pf2=0.0;
+								f1Mf2=0.0;
+								flag_fX_computed=true;
+							}
+							else
+							{
+								cosh_ratio=0.0;
+							}
+						}
+						else
+							cosh_ratio=exp(cosh_delta);
+					}
+					else if(fabs(E_av*beta)>current_exp_argument_limit && fabs(delta_E*beta/2.0)<current_exp_argument_limit)
+					{
+						//infinitely large cosh_ratio
+						f1Pf2=0.0;
+						f1Mf2=0.0;
+						flag_fX_computed=true;
+					}
+					else if(fabs(E_av*beta)<current_exp_argument_limit && fabs(delta_E*beta/2.0)>current_exp_argument_limit)
+					{
+						cosh_ratio=0.0;
+					}
+					else
+						cosh_ratio=cosh(E_av*beta)/cosh(delta_E*beta/2.0);
+
+					if(!flag_fX_computed)
+					{
+						f1Pf2=tanh(delta_E*beta/2.0)/(1.0+cosh_ratio )/(delta_E/__PI);
+						f1Mf2=tanh(delta_E*beta/2.0)/(1.0+cosh_ratio )/(delta_E/__PI); 
+					}
+
+					//original formulas
+					//f1Pf2=tanh(delta_E*beta/2.0)/(1.0+cosh(E_av*beta)/cosh(delta_E*beta/2.0) )/(delta_E/__PI);
+					//f1Mf2=tanh(delta_E*beta/2.0)/(1.0+cosh(E_av*beta)/cosh(delta_E*beta/2.0) )/(delta_E/__PI); 
+				}
+
+				complex C_even=0.5*(A1_coef[count_E1][count_E2]*B1_coef[count_E1][count_E2] + A1_coef[count_E2][count_E1]*B1_coef[count_E2][count_E1]);
+				complex C_odd= 0.5*(A1_coef[count_E1][count_E2]*B1_coef[count_E1][count_E2] - A1_coef[count_E2][count_E1]*B1_coef[count_E2][count_E1]);
+
+
+				if(count_E1!=count_E2)
+				{	
+					C_unique_even[current_unique_index]=C_unique_even[current_unique_index] + f1Pf2*C_even;
+					C_unique_odd[current_unique_index]=C_unique_odd[current_unique_index] +  f1Mf2*C_odd;
+				}
+				else
+				{
+					double f1;
+					if((-current_E2*(beta))>current_exp_argument_limit)
+					{
+						if( (-current_E1*(beta))<current_exp_argument_limit)
+					 		f1=1.0/(1.0 + exp(-current_E1*beta));
+						else
+							f1=0.0;
+					}
+					else if( (-current_E1*(beta))>current_exp_argument_limit)
+					{
+						f1=0.0;
+					}
+					else
+						f1=exp(-current_E2*(beta))/((1.0 + exp(-current_E1*beta))*( 1.0 + exp(-current_E2*beta))); 
+
+					//original formula
+					//double f1=exp(-current_E2*(beta))/((1.0 + exp(-current_E1*beta))*( 1.0 + exp(-current_E2*beta)));
+					C_unique_even[current_unique_index]=C_unique_even[current_unique_index] + f1*(beta/2.0)/(1.0/__PI)*A1_coef[count_E1][count_E2]*B1_coef[count_E1][count_E2];
+				}
+			}
+				
+
+		}
 
 
 	for(long int count_unique=0; count_unique<N_unique;count_unique++)
@@ -670,66 +832,104 @@ void current_correlator::conductivity_output(int N_intervals, FILE* file_out_com
 		if(local_spin_symmetry)
 		{
 			//SPIN SYMMETRY IS ASSUMED, SO THE FINAL RESULT IS MULTIPLIED BY 2
-			C_unique[count_unique]=2.0*C_unique[count_unique];
+			C_unique_even[count_unique]=2.0*C_unique_even[count_unique];
+			C_unique_odd[count_unique]=2.0*C_unique_odd[count_unique];
 		}
 
-		//IMPORTANT:  NORMALIZATION ACCORDING TO NUMBER OF LINKS IN JA (THE FIRST OPERATOR IN CORRELATOR)
 		int count_omega=(int)(floor(global_omega_value/interval_width)+0.001);
 		if(count_omega>N_intervals-1)
 			count_omega=N_intervals-1;
 		count_array[count_omega]++;
-		sigma_array[count_omega]+=C_unique[count_unique];
-		fprintf(file_out_complete, "%ld %.15le\t %.15le\n", count_unique, global_omega_value, C_unique[count_unique]);fflush(file_out_complete);
+		sigma_even_array[count_omega]=sigma_even_array[count_omega]+C_unique_even[count_unique];
+		sigma_odd_array[count_omega]=sigma_odd_array[count_omega]+C_unique_odd[count_unique];
+		fprintf(file_out_complete, "%ld %.15le\t %.15le\t %.15le\t %.15le\t %.15le\n", count_unique, global_omega_value, 
+			C_unique_even[count_unique].re, C_unique_even[count_unique].im, C_unique_odd[count_unique].re, C_unique_odd[count_unique].im);fflush(file_out_complete);
 	}
 
 	//output
     for(int count_omega=0; count_omega<N_intervals; count_omega++)
 	{
-		sigma_array[count_omega]/=interval_width;
-		fprintf(file_out_bins, "%.15le\t %.15le\t %.15le\t %.15le\t %d\n", omega_array[count_omega]-interval_width*0.5, omega_array[count_omega], omega_array[count_omega]+interval_width*0.5, sigma_array[count_omega], count_array[count_omega]);
+		sigma_even_array[count_omega]=sigma_even_array[count_omega]/interval_width;
+		sigma_odd_array[count_omega]=sigma_odd_array[count_omega]/interval_width;
+		fprintf(file_out_bins, "%.15le\t %.15le\t %.15le\t %.15le\t %.15le\t %.15le\t %.15le\t %d\n", omega_array[count_omega]-interval_width*0.5, omega_array[count_omega], omega_array[count_omega]+interval_width*0.5, 
+			sigma_even_array[count_omega].re,sigma_even_array[count_omega].im,sigma_odd_array[count_omega].re,sigma_odd_array[count_omega].im, count_array[count_omega]);
 		fflush(file_out_bins);		
 	}
 
 	//recontruction of current-current correlator for test purposes
-	fprintf(current_log_file, "\n\n\nReconstruction of current-current correlator from conductivity\n#Euclidean_time\t current_restored\n"); fflush(current_log_file);
+	char correlator_log_filename[1024];
+	sprintf(correlator_log_filename, "correlator%d_from_spectral_func.txt",  internal_index_pair);
+	FILE* correlator_log_file=fopen_my(correlator_log_filename, "w");
+	fprintf(correlator_log_file, "#Reconstruction of current-current correlator from conductivity\n#Euclidean_time\t current_restored_re_im\n"); fflush(current_log_file);
 	double delta_t=beta/(double)N_intervals;
 	for(int time_index=1;time_index<N_intervals;time_index++)
 	{
 		double euclidean_time=delta_t*(double)time_index;
-		double correlator=0.0;
+		complex correlator=0.0;
 		for(long int count_unique=0; count_unique<N_unique;count_unique++)
 		{
 			double omega_value=omega_unique[count_unique];	
 			if(fabs(omega_value)>1.0e-10)
-				correlator+=(omega_value/__PI)*(cosh(omega_value*(euclidean_time-beta/2.0))/sinh(omega_value*beta/2.0))*C_unique[count_unique];
+			{
+				if (fabs(omega_value*(euclidean_time-beta/2.0))>current_exp_argument_limit && fabs(omega_value*beta/2.0)>current_exp_argument_limit)
+				{
+					double delta_exp=fabs(omega_value*(euclidean_time-beta/2.0))-fabs(omega_value*beta/2.0);
+					if(delta_exp>current_exp_argument_limit)
+						delta_exp=current_exp_argument_limit;
+					
+					correlator=correlator+(omega_value/__PI)*exp(delta_exp)*fabs(omega_value*beta/2.0)/(omega_value*beta/2.0)*C_unique_even[count_unique];
+					correlator=correlator+(omega_value/__PI)*exp(delta_exp)*fabs(omega_value*(beta/2-euclidean_time))*fabs(omega_value*beta/2.0)/((omega_value*(beta/2-euclidean_time))*(omega_value*beta/2.0))*C_unique_odd[count_unique];
+				}
+				else if (fabs(omega_value*(euclidean_time-beta/2.0))>current_exp_argument_limit && fabs(omega_value*beta/2.0)<current_exp_argument_limit)
+				{
+					correlator=correlator+(omega_value/__PI)*(cosh(current_exp_argument_limit)/sinh(omega_value*beta/2.0))*C_unique_even[count_unique];
+					correlator=correlator+(omega_value/__PI)*(sinh(current_exp_argument_limit)/sinh(omega_value*beta/2.0))*C_unique_odd[count_unique];
+				}
+				else if (fabs(omega_value*(euclidean_time-beta/2.0))<current_exp_argument_limit && fabs(omega_value*beta/2.0)>current_exp_argument_limit)
+				{
+					correlator=correlator+0.0;
+					correlator=correlator+0.0;
+				}
+				else
+				{
+					correlator=correlator+(omega_value/__PI)*(cosh(omega_value*(euclidean_time-beta/2.0))/sinh(omega_value*beta/2.0))*C_unique_even[count_unique];
+					correlator=correlator+(omega_value/__PI)*(sinh(omega_value*(beta/2-euclidean_time))/sinh(omega_value*beta/2.0))*C_unique_odd[count_unique];
+				}
+			}
 			else
-				correlator+=(1.0/__PI)*(cosh(omega_value*(euclidean_time-beta/2.0))/(beta/2.0))*C_unique[count_unique];
+			{
+				correlator=correlator+(1.0/__PI)*(cosh(omega_value*(euclidean_time-beta/2.0))/(beta/2.0))*C_unique_even[count_unique];
+				correlator=correlator+(1.0/__PI)*(sinh(omega_value*(beta/2-euclidean_time))/(beta/2.0))*C_unique_odd[count_unique];
+			}
+			
 
 		}
-		fprintf(current_log_file, "%.15le\t %.15le\n", euclidean_time, correlator);fflush(current_log_file);
-	}
+		fprintf(correlator_log_file, "%.15le\t %.15le\t %.15le\n", euclidean_time, correlator.re , correlator.im );fflush(current_log_file);
 
+	}
+	fclose(correlator_log_file);
 
 	delete[] omega_array;
 	delete[] count_array;
-	delete[] sigma_array;
+	delete[] sigma_even_array;
+	delete[] sigma_odd_array;
 
 
 	for(int coef_count=0; coef_count<matrix_size; coef_count++)
 	{
-		delete[] A_coef[coef_count];
-		delete[] B_coef[coef_count];
+		delete[] A1_coef[coef_count];
+		delete[] B1_coef[coef_count];
 	}
 
-	delete[] A_coef;
-	delete[] B_coef;
+	delete[] A1_coef;
+	delete[] B1_coef;
 
 
 	delete[] omega_unique;
-	free(C_unique);
+	free(C_unique_even);
+	free(C_unique_odd);
 
 }
-
 
 
 

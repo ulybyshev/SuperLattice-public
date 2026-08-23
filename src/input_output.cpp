@@ -62,7 +62,8 @@ Eigenvalues and Eigenstates Options:
 Observables·in·Tight-Binding·(TB)·Model:
 -observablesTB          -switched to the regime of the computation of the observables in free TB model
                                 inverse temperature is 1.0 by default, Euclidean time resolution is 100 points by default
-     -TB_corrI         - computation of irregular correlator of two 2-particle operators (translation symmetry is NOT implied), operators are defined in the provided file
+     -TB_corrI         - computation of irregular correlator of two 2-particle operators, operators are defined in the provided file (format same as in QMC)
+     -TB_corrI_output  - if true, output of Euclidean time correlators for the TB case, if false (default value) - no correlators, only spectral functions
     -obervablesNt      - updates  resolution in euclidean time  
     -obervablesBeta    - updates  inverse temperature value
     -observablesOmega_min - limits for the frequencies for spectral functions assosiated with the correlator
@@ -81,6 +82,8 @@ Quantum·Monte·Carlo·(QMC)·Options:
    -QMC_Nsweeps_therm   -changes number of sweeps spent on thermalization before the first bin starts (ignored in QMC_import regime)
    -QMC_schur 			-fixes number of Schur iterations  (number of schur iterations provided)
                         at least one of QMC potentials should be defined:
+   -QMC_init_conf        -QMC starts from designated configuration (filename provided)
+   -QMC_init_random      -QMC starts from random configuration (by default QMC starts from vacuum configuration)
    -QMC_potentialsD     -file of potentials for QMC, with operators coupled to discrete field
    -QMC_potentialsC1    -file of potentials for QMC, with operators coupled to continuous field with eigenvectors of potentials matrix
    -QMC_potentialsC2    -file of potentials for QMC, with operators coupled to continuous field without eigenvectors of potentials matrix
@@ -100,7 +103,8 @@ Quantum·Monte·Carlo·(QMC)·Options:
    -QMC_openmp          - provides maximum number of OpenMp threads in QMC part of the code
    -QMC_corr_skip_blocks - skips provided  amount of stabilization blocks in the computation of time-displaced correlators (e.g. 1 skipped block measn that measurement is made in each 2nd block)
     -QMC_no_sign        - if this option is provided, both sign-full and sign-less data procesings are provided in QMC run
-    -QMC_complex        - allows for auxiliary fields to be complex (optimization of the sign problem)
+    -QMC_complex        - allows for auxiliary fields to be complex (optimization of the sign problem), parameter - IM shift of C1 fields (constant, applied for all C1 fields)
+    -QMC_complexM        - same for negative shift
     -MAX_RUNTIME        - maximum runtime in seconds for QMC calculation; stops before starting a new bin if estimated to exceed this time (default: -1, no limit)
    -HDF5_output        - output of bindata in HDF5 format
    
@@ -114,7 +118,8 @@ Quantum·Monte·Carlo·(QMC)·Options:
     -AC_parameters    - parameters file for analytical continuation (mandatory, filename must be provided)
     -AC_checkpoint    - to start from already thermalized configurations (optoinal, filename should be provided)
     -AC_covariance    - full covariance matrix file for weighted chi-square calculation (optional, filename should be provided)
-
+    -AC_openmp        -  number of openMP threads in SAC (8 by default)
+    -AC_verbose      - turns on verbose mode opf analytical continuation with more detailed logs
 
  */
 
@@ -624,7 +629,12 @@ if(_executable_QMC_projection)
 ////////////////////////////////
 ////////////////////////////////
 //observables   
-    if(option_exists(argv, argv+argc,"-observablesTB"))
+    if(option_exists(argv, argv+argc,"-TB_corrI_output"))
+    {
+           _TB_corrI_output=true;
+    }
+
+     if(option_exists(argv, argv+argc,"-observablesTB"))
     {
            _observables_calculation=true;
     }
@@ -763,6 +773,28 @@ if(_executable_QMC_projection)
     }
     }
 
+    if(option_exists(argv, argv+argc,"-QMC_init_conf"))
+    {
+	char *N_string = option_parameter(argv, argv+argc, "-QMC_init_conf");
+	if(!N_string) 
+	{
+		printf("Error in reading -QMC_init_conf parameter\n");
+    	    _input_error_code=351;
+	}
+	else 
+	{
+            _QMC_init=QMC_initialization::initial_conf;
+    	    sprintf(_QMC_init_conf_file,"%s",option_parameter( argv, argv+argc,"-QMC_init_conf"));
+	}
+    }
+
+
+    if(option_exists(argv, argv+argc,"-QMC_init_random"))
+    {
+            _QMC_init=QMC_initialization::chaos;
+    }
+    
+
     if(option_exists(argv, argv+argc,"-QMC_import"))
     {
     char *N_string = option_parameter(argv, argv+argc, "-QMC_import");
@@ -821,6 +853,10 @@ if(_executable_QMC_projection)
     {
          _QMC_therm_Nsweeps=atoi(option_parameter( argv, argv+argc,"-QMC_Nsweeps_therm"));
     }
+    }
+    else
+    {
+        _QMC_therm_Nsweeps=0;
     }
 
 
@@ -891,6 +927,7 @@ if(_executable_QMC_projection)
     {
 	    _QMC_save_configurations=true;
     }
+
     if(option_exists(argv, argv+argc,"-QMC_tolerance_GF"))
     {
         char *N_string = option_parameter(argv, argv+argc, "-QMC_tolerance_GF");
@@ -1037,7 +1074,6 @@ if(_executable_QMC_projection)
     }
     }
 
-
     if(option_exists(argv, argv+argc,"-QMC_corr_skip_blocks"))
     {
     char *N_string = option_parameter(argv, argv+argc, "-QMC_corr_skip_blocks");
@@ -1058,9 +1094,39 @@ if(_executable_QMC_projection)
             _QMC_no_sign=true;
     }
 
-     if(option_exists(argv, argv+argc, "-QMC_complex"))
+    if(option_exists(argv, argv+argc, "-QMC_complex"))
     {
             _QMC_complex_fields=true;
+
+            char *N_string = option_parameter(argv, argv+argc, "-QMC_complex");
+            if(!N_string) 
+            {
+                printf("Error in reading -QMC_complex parameter\n");
+                _input_error_code=322;
+                _QMC_complex_fields=false;
+            }
+            else 
+            {
+                 _QMC_complex_shiftC1=atof(option_parameter( argv, argv+argc,"-QMC_complex"));
+             }
+    }
+
+
+    if(option_exists(argv, argv+argc, "-QMC_complexM"))
+    {
+            _QMC_complex_fields=true;
+
+            char *N_string = option_parameter(argv, argv+argc, "-QMC_complexM");
+            if(!N_string) 
+            {
+                printf("Error in reading -QMC_complexM parameter\n");
+                _input_error_code=322;
+                _QMC_complex_fields=false;
+            }
+            else 
+            {
+                 _QMC_complex_shiftC1=-atof(option_parameter( argv, argv+argc,"-QMC_complexM"));
+             }
     }
 
     // if(option_exists(argv, argv+argc,"-MAX_RUNTIME"))
@@ -1215,6 +1281,28 @@ if(_executable_an_cont)
     	_an_use_full_covariance=false;
     }
 
+    if(option_exists(argv, argv+argc,"-AC_openmp"))
+    {
+    char *N_string = option_parameter(argv, argv+argc, "-AC_openmp");
+    if(!N_string) 
+    {
+            printf("Error in reading -AC_openmp parameter\n");
+            _input_error_code=910;
+            return false;
+    }
+    else 
+    {
+        _AC_openmp_threads=atoi(option_parameter( argv, argv+argc,"-AC_openmp"));
+        if(_AC_openmp_threads<1)
+            _AC_openmp_threads=1;
+    }
+    }
+
+
+    if(option_exists(argv, argv+argc, "-AC_verbose")) 
+    {
+        _an_cont_verbose=true;
+    }
 
 }
 //analytical continuation
@@ -1265,6 +1353,7 @@ std::vector<std::string> valid_options = {
 "-ED_check",
 "-observablesTB",
 "-TB_corrI",
+"-TB_corrI_output",
 "-observablesBeta",
 "-observablesNt",
 "-observablesOmega_min",
@@ -1275,6 +1364,8 @@ std::vector<std::string> valid_options = {
 "-QMC_import",
 "-QMC_Nsweeps",
 "-QMC_Nsweeps_therm",
+"-QMC_init_conf",
+"-QMC_init_random",
 "-QMC_schur",
 "-QMC_potentialsD",
 "-QMC_potentialsC1",
@@ -1297,6 +1388,7 @@ std::vector<std::string> valid_options = {
 "-QMC_corr_skip_blocks",
 "-QMC_no_sign",
 "-QMC_complex",
+"-QMC_complexM",
 "-dry_run",
 // "-MAX_RUNTIME",
 "-HDF5_output", 
@@ -1305,7 +1397,9 @@ std::vector<std::string> valid_options = {
 "-AC_subtract_corr",
 "-AC_parameters",
 "-AC_checkpoint",
-"-AC_covariance"
+"-AC_covariance",
+"-AC_openmp",
+"-AC_verbose"
 };
 
 for (int i = 1; i < argc; i++) {
@@ -1363,7 +1457,8 @@ int print_input_errors(FILE* general_log)
 {
     if(general_log!=NULL)    
     {
-       fprintf(general_log, "Some errors were detected during input:\n");
+        if(_input_error_code!=0)
+            fprintf(general_log, "Some errors were detected during input:\n");
 	if(_input_error_code==3)
 	{
 	    fprintf(general_log, "Unable to read the parameter for -geometry_input option\n");
@@ -1434,6 +1529,13 @@ void print_parameters(FILE* file_out)
 {
   if(file_out==NULL)
   {
+    printf("\nCODE VERSION:\n Commit: %s\n", __GIT_COMMIT_HASH);
+    printf("Full Hash: %s\n", __GIT_COMMIT_HASH_FULL);
+    printf("Date: %s\n", __GIT_COMMIT_DATE);
+    printf("Branch: %s\n\n", __GIT_BRANCH);
+    printf(" Status: %s\n", __GIT_MODIFIED);
+
+
     if(_test_geometry)
 	printf("test_geometry=true\n");
     else
@@ -1471,6 +1573,12 @@ void print_parameters(FILE* file_out)
   } 
   else
   {
+    fprintf(file_out,"\nCODE VERSION:\nCommit: %s\n",__GIT_COMMIT_HASH);
+    fprintf(file_out,"Full Hash: %s\n", __GIT_COMMIT_HASH_FULL);
+    fprintf(file_out,"Date: %s\n", __GIT_COMMIT_DATE);
+    fprintf(file_out,"Branch: %s\n", __GIT_BRANCH);
+    fprintf(file_out, "Status: %s\n\n", __GIT_MODIFIED);
+
     if(_test_geometry)
 	fprintf(file_out,"test_geometry=true\n");
     else
@@ -1560,3 +1668,32 @@ bool initialization(int argc, char ** argv, const char* general_log_file_name, F
 
     return true;
 }
+
+
+void initialize_timer() 
+{
+    gettimeofday(&program_start_time, NULL);
+}
+
+void print_elapsed_time(FILE* file_out)
+{
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    
+    long elapsed_seconds = now.tv_sec - program_start_time.tv_sec;
+    long elapsed_useconds = now.tv_usec - program_start_time.tv_usec;
+    
+    if (elapsed_useconds < 0) {
+        elapsed_seconds--;
+        elapsed_useconds += 1000000;
+    }
+    
+    int hours = elapsed_seconds / 3600;
+    int minutes = (elapsed_seconds % 3600) / 60;
+    int seconds = elapsed_seconds % 60;
+    int milliseconds = elapsed_useconds / 1000;
+    
+    fprintf(file_out, "[%02d:%02d:%02d.%03d] \n", hours, minutes, seconds, milliseconds);
+}
+
+

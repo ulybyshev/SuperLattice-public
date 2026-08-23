@@ -14,7 +14,7 @@
 #define SKIP_COMMENT_LINE(file) { while(getc(file)!='\n'); }
 #define SKIP_REMAINING_CHARS(file) SKIP_COMMENT_LINE(file)
 
-#define _OPENMP_THREADS_AN_CONT  8
+
 
 
 //parameters file:
@@ -196,12 +196,12 @@ public:
 
 	void spectral_func_values::compute_averages()
 	{
-omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
+omp_set_num_threads(_AC_openmp_threads);
 #pragma omp parallel
 {
  int current_thread=omp_get_thread_num();
- long int block_start=current_thread*(number_points/_OPENMP_THREADS_AN_CONT);
- long int block_end= (current_thread!=_OPENMP_THREADS_AN_CONT-1) ? (current_thread+1)*(number_points/_OPENMP_THREADS_AN_CONT) : number_points;
+ long int block_start=current_thread*(number_points/_AC_openmp_threads);
+ long int block_end= (current_thread!=_AC_openmp_threads-1) ? (current_thread+1)*(number_points/_AC_openmp_threads) : number_points;
 		for(int count_point=block_start; count_point<block_end; count_point++)
 		{
 			sigma_values_output[count_point]/=(double)N_stat;
@@ -466,8 +466,8 @@ void spectral_func_model_from_correlator(double* current_correlator,double* erro
 	fprintf(file_out_acceptances, "For each T: acceptance_rat_notmal_updates accpetance_rate_T_exchanges\n");
 
 
-	unsigned int thread_seed[_OPENMP_THREADS_AN_CONT];
-	for(int count_thread=0; count_thread<_OPENMP_THREADS_AN_CONT; count_thread++)
+	unsigned int thread_seed[_AC_openmp_threads];
+	for(int count_thread=0; count_thread<_AC_openmp_threads; count_thread++)
 	{
 	    thread_seed[count_thread]=global_seed+943*count_thread;
     }
@@ -475,12 +475,12 @@ void spectral_func_model_from_correlator(double* current_correlator,double* erro
 
 	for(unsigned long int count_update=0; count_update<thermalization_length+total_statistics; count_update++)
 	{
-omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
+omp_set_num_threads(_AC_openmp_threads);
 #pragma omp parallel
 {
  int current_thread=omp_get_thread_num();
- long int block_stream_start=current_thread*(N_streams_cond/_OPENMP_THREADS_AN_CONT);
- long int block_stream_end= (current_thread!=_OPENMP_THREADS_AN_CONT-1) ? (current_thread+1)*(N_streams_cond/_OPENMP_THREADS_AN_CONT) : N_streams_cond;
+ long int block_stream_start=current_thread*(N_streams_cond/_AC_openmp_threads);
+ long int block_stream_end= (current_thread!=_AC_openmp_threads-1) ? (current_thread+1)*(N_streams_cond/_AC_openmp_threads) : N_streams_cond;
    
 
 	    for(int count_stream=block_stream_start; count_stream<block_stream_end; count_stream++)
@@ -584,12 +584,12 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 	    spectral_func_values* storage_cond_values_current=new spectral_func_values[N_cond_temperature];
 
 
-omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
+omp_set_num_threads(_AC_openmp_threads);
 #pragma omp parallel
 {
  int current_thread=omp_get_thread_num();
- long int block_temp_start=current_thread*(N_cond_temperature/_OPENMP_THREADS_AN_CONT);
- long int block_temp_end= (current_thread!=_OPENMP_THREADS_AN_CONT-1) ? (current_thread+1)*(N_cond_temperature/_OPENMP_THREADS_AN_CONT) : N_cond_temperature;
+ long int block_temp_start=current_thread*(N_cond_temperature/_AC_openmp_threads);
+ long int block_temp_end= (current_thread!=_AC_openmp_threads-1) ? (current_thread+1)*(N_cond_temperature/_AC_openmp_threads) : N_cond_temperature;
 	    for(int count_temperature=block_temp_start; count_temperature<block_temp_end; count_temperature++)
 	    {
 			storage_cond_values_current[count_temperature].format(N_streams_cond);
@@ -611,12 +611,12 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 
 	//saving information about average euclidean correlators obtained from the spectral functions
 	{
-	omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
+	omp_set_num_threads(_AC_openmp_threads);
 	#pragma omp parallel
 	{
  	int current_thread=omp_get_thread_num();
- 	long int block_temp_start=current_thread*(N_cond_temperature/_OPENMP_THREADS_AN_CONT);
- 	long int block_temp_end= (current_thread!=_OPENMP_THREADS_AN_CONT-1) ? (current_thread+1)*(N_cond_temperature/_OPENMP_THREADS_AN_CONT) : N_cond_temperature;
+ 	long int block_temp_start=current_thread*(N_cond_temperature/_AC_openmp_threads);
+ 	long int block_temp_end= (current_thread!=_AC_openmp_threads-1) ? (current_thread+1)*(N_cond_temperature/_AC_openmp_threads) : N_cond_temperature;
 	    for(int count_temperature=block_temp_start; count_temperature<block_temp_end; count_temperature++)
 		for(int count_stream=0; count_stream<N_streams_cond; count_stream++)
 		{
@@ -739,18 +739,21 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 	    	}
 		}
 
-	    fprintf(current_log_file, "\nproposal distribution width (one line-Temperature):\n");
-	    for(int count_temperature=-1; count_temperature<N_cond_temperature; count_temperature++)
-	    {
-		for(int count_v=0; count_v<(count_temperature>=0 ? cond_current[0][count_temperature].number_varying_parameters : cond_current[0][0].number_varying_parameters) ; count_v++)
- 		{
-			if(count_temperature==-1)
-			    fprintf(current_log_file, "par%d\t", count_v);
-			else
-			    fprintf(current_log_file, "%.15le\t",width[count_temperature][count_v]);
-		}
-		fprintf(current_log_file, "\n");
+	   	if( _an_cont_verbose)
+		{
+			fprintf(current_log_file, "\nproposal distribution width (one line-Temperature):\n");
+	    	for(int count_temperature=-1; count_temperature<N_cond_temperature; count_temperature++)
+	    	{
+			for(int count_v=0; count_v<(count_temperature>=0 ? cond_current[0][count_temperature].number_varying_parameters : cond_current[0][0].number_varying_parameters) ; count_v++)
+ 			{
+				if(count_temperature==-1)
+			    	fprintf(current_log_file, "par%d\t", count_v);
+				else
+			    	fprintf(current_log_file, "%.15le\t",width[count_temperature][count_v]);
+			}
+			fprintf(current_log_file, "\n");
     		fflush(current_log_file);
+		}
 	    }
 	}
 
@@ -759,12 +762,12 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 	    if(count_update>=thermalization_length)//adding to the set of final values for conductivity profile
 	    {
 
-omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
+omp_set_num_threads(_AC_openmp_threads);
 #pragma omp parallel
 {
  int current_thread=omp_get_thread_num();
- long int block_temp_start=current_thread*(N_cond_temperature/_OPENMP_THREADS_AN_CONT);
- long int block_temp_end= (current_thread!=_OPENMP_THREADS_AN_CONT-1) ? (current_thread+1)*(N_cond_temperature/_OPENMP_THREADS_AN_CONT) : N_cond_temperature;
+ long int block_temp_start=current_thread*(N_cond_temperature/_AC_openmp_threads);
+ long int block_temp_end= (current_thread!=_AC_openmp_threads-1) ? (current_thread+1)*(N_cond_temperature/_AC_openmp_threads) : N_cond_temperature;
 		for(int count_temperature=block_temp_start; count_temperature<block_temp_end; count_temperature++)
 		{
 		    for(int count_stream=0; count_stream<N_streams_cond; count_stream++)
@@ -852,6 +855,8 @@ omp_set_num_threads(_OPENMP_THREADS_AN_CONT);
 		    		storage_cond_values[count_temperature].compute_averages();
 					full_action_averages[count_temperature].error_average_calc();
 		}
+			
+			if( _an_cont_verbose)
 	        for(int count_temperature=0; count_temperature<N_cond_temperature; count_temperature++)
 	        {
  		    	char filename[1000];
@@ -1301,6 +1306,9 @@ int main(int argc, char ** argv)
 	srand (global_seed);
 	fflush(log_file);
 
+
+	fprintf(log_file,  "SAC running with %d openMP threads\n", _AC_openmp_threads);fflush(log_file);
+
 	//output of parameters
 	{
 		fprintf(log_file, "flag_symmetrization=%d\n", flag_symmetrization );
@@ -1479,7 +1487,7 @@ int main(int argc, char ** argv)
 	for(int count_t=0; count_t<Nt_intervals_half; count_t++)
 	{
 	     correlator_symmetrical[count_t]=correlator_symmetrical_array[count_t]*factor_multiplication_current;
-	     error_symmetrical[count_t]=error_symmetrical_array[count_t]*factor_multiplication_current;
+	     error_symmetrical[count_t]=error_symmetrical_array[count_t]*fabs(factor_multiplication_current);
 	}
 
 	//rescaling of the error bar
@@ -1502,7 +1510,7 @@ int main(int argc, char ** argv)
 	if(_an_use_full_covariance)
 	{
 		fprintf(log_file, "error_min %.15le \n", error_min);
-		bool res=global_cov_matrix.read_covariance_matrix(_an_cont_covariance_file, log_file, Nt_intervals_initial,  error_min/factor_multiplication_current);
+		bool res=global_cov_matrix.read_covariance_matrix(_an_cont_covariance_file, log_file, Nt_intervals_initial,  error_min/fabs(factor_multiplication_current));
 		if(global_cov_matrix.covariance_matrix==NULL || !res)
 		{
 			fprintf(log_file, "Error while covariance matrix initialization\n"); fflush(log_file);

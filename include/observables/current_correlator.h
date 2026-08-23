@@ -11,25 +11,15 @@
 */
 
 
+	const double current_exp_argument_limit=100.0;
+
 class current_correlator
-{//for now works only in spin-symmetric case
-	//SPIN SYMMETRY IS ASSUMED, SO THE FINAL CORRELATOR IS ALWAYS MULTIPLIED BY 2
+{
 public:
 	double beta;//inverse temperature
 	general_lattice* Plat;//pointer to the general_lattice object 
 	gsl_matrix_complex* current_matrixA; //for non-symmetrical correlator
 	gsl_matrix_complex* current_matrixB;
-
-	//current matrixes as sparse matrixes
-	int N_Ja_elements;
-	complex* elements_Ja;
-	int* Ja_1st_index;
-	int* Ja_2nd_index;
-
-	int N_Jb_elements;
-	complex* elements_Jb;
-	int* Jb_1st_index;
-	int* Jb_2nd_index;
 
 	static int object_count;
 
@@ -43,12 +33,14 @@ public:
 	int matrix_size;//does not take into account spin
 	bool flag_data_prepared; //true if data is prepared and stored in matrixes
 	
+	int internal_index_pair;//index of pair of 
 
 	current_correlator(general_lattice* Plat_in, double beta_in);
 	~current_correlator();
 
 	bool prepare_for_computation(int pair_index); //prepares eugenvalues and eigenvectors of TB Hamiltonian, also reads the construction of the current from  TB_operators_observables, returns true if successful
-	complex euclidean_propagator(double euclidean_time, int spatial_index1, int spatial_index2);//G((0, spatial_index1), (euclidena_time, spatial_idnex2))
+	complex euclidean_propagator(double euclidean_time, int spatial_index1, int spatial_index2);//G((euclidean_time, spatial_index1), (0, spatial_idnex2))
+	complex euclidean_propagator_inv(double euclidean_time, int spatial_index1, int spatial_index2);//G((0, spatial_index1), (euclidena_time, spatial_idnex2))
 
 	void correlator_output(int N_points, FILE* file_out);//output of correlator for i=1... N_points-1 assuming the step in Euclidean time equal to delta_t=beta/N_points
 

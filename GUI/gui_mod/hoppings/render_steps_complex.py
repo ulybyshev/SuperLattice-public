@@ -444,7 +444,7 @@ def generate_hoppings(center_label, labels, next_hopping_idx, hopping_list, chem
             pos_uc_vec = np.array([lab[1], lab[2]])
             
 
-            delta = center_uc_vec - pos_uc_vec
+            delta = pos_uc_vec - center_uc_vec
 
             
             for spin_init in [0,1]: #TODO: For SU(N) we need to put here up to N
@@ -729,7 +729,7 @@ def plot_hoppings(nn_lvl, orbital_idx, show_circle=True, show_all_hoppings=True,
             if edit_mode and not hop.get('edit', False):
                 continue
             init_label = (hop['initial_orb'], center_label[1], center_label[2])
-            final_label = (hop['final_orb'], center_label[1] - hop['delta'][0], center_label[2] - hop['delta'][1])
+            final_label = (hop['final_orb'], center_label[1] + hop['delta'][0], center_label[2] + hop['delta'][1])
             init_pos = get_position(init_label)
             final_pos = get_position(final_label)
             if init_pos is not None and final_pos is not None:
@@ -1809,8 +1809,12 @@ def export_hoppings():
         delta_x = fmt_int(delta_raw[0])
         delta_y = fmt_int(delta_raw[1])
 
-        real_t = fmt_float(hop.get("real_t", 0.0))
-        imag_t = fmt_float(hop.get("imag_t", 0.0))
+        if hop.get("chem_pot", False):
+            real_t = fmt_float(hop.get("real_t", 0.0))
+            imag_t = fmt_float(hop.get("imag_t", 0.0))
+        else:
+            real_t = fmt_float(-hop.get("real_t", 0.0))
+            imag_t = fmt_float(-hop.get("imag_t", 0.0))
 
         line = " ".join([
             idx,

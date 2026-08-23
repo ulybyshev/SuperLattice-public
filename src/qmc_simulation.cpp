@@ -152,6 +152,9 @@ double qmc_simulation::one_bin()
     };
     double acceptance_rate=0.0;
     
+	if(compute_observables)
+		LAT_OBS_current->memory_allocation_one_bin();
+
     std::visit([this, &all_fields, &acceptance_rate](auto&& arg) { 
         using T = std::decay_t<decltype(arg)>;
         if constexpr (std::is_same_v<T, global_update_type>)
@@ -170,6 +173,9 @@ double qmc_simulation::one_bin()
             acceptance_rate=STlocal_bin(current_update_list, all_fields);
         }
     }, update_value);
+
+	if(compute_observables)
+		LAT_OBS_current->postprocessing_one_bin();
 
     return acceptance_rate;
 }
@@ -826,6 +832,7 @@ void qmc_simulation::set_output_properties( qmc_output_setup* current_output_set
 	current_output_setup=current_output_setup_in;
 }
 
+
 int qmc_simulation::output_text(int count_bins)//output of processed data in text files
 {
 	//output of current bin
@@ -833,7 +840,7 @@ int qmc_simulation::output_text(int count_bins)//output of processed data in tex
 				{
 					char filename[1024];
 					this->current_output_setup->get_filename(filename, sign_processing::full, count_bins);						
-					this->LAT_OBS_current->data_processing_output(filename);					
+					this->LAT_OBS_current->data_processing_output(filename, false);					
 				}
 				if(current_output_setup->local_output_regime==output_regime::full)
 				{
@@ -842,12 +849,12 @@ int qmc_simulation::output_text(int count_bins)//output of processed data in tex
 					{
 						char filename[1024];
 						this->current_output_setup->get_filename(filename, sign_processing::only_positive, count_bins);								
-						this->LAT_OBS_current->data_processing_output(filename,sign_processing::only_positive );					
+						this->LAT_OBS_current->data_processing_output(filename, false, sign_processing::only_positive );					
 					}
 					{
 						char filename[1024];
 						this->current_output_setup->get_filename(filename, sign_processing::only_negative, count_bins);						       
-						this->LAT_OBS_current->data_processing_output(filename,sign_processing::only_negative);					
+						this->LAT_OBS_current->data_processing_output(filename,false, sign_processing::only_negative);					
 					}
 				}
 				}
@@ -855,7 +862,7 @@ int qmc_simulation::output_text(int count_bins)//output of processed data in tex
 				{
 						char filename[1024];
 						this->current_output_setup->get_filename(filename, sign_processing::signless, count_bins);		
-						this->LAT_OBS_current->data_processing_output(filename, sign_processing::signless);	
+						this->LAT_OBS_current->data_processing_output(filename,false, sign_processing::signless);	
 				}
 	return 1;
 }
@@ -870,7 +877,7 @@ int qmc_simulation::output_hdf5(int bin_number)
 					std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
 					if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->full_av_hdf5), this->current_output_setup->full_av_hdf5_groups,  bin_groups, bin_number))
 						return 0;
-					this->LAT_OBS_current->data_processing_output_hdf5( &(this->current_output_setup->full_av_hdf5), bin_groups);					
+					this->LAT_OBS_current->data_processing_output_hdf5( &(this->current_output_setup->full_av_hdf5), bin_groups, false);					
 					delete[] bin_groups;
 				}
 				if(current_output_setup->local_output_regime==output_regime::full)
@@ -881,14 +888,14 @@ int qmc_simulation::output_hdf5(int bin_number)
 						std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
 						if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->plus_av_hdf5), this->current_output_setup->plus_av_hdf5_groups,  bin_groups, bin_number))
 							return 0;
-						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->plus_av_hdf5), bin_groups, sign_processing::only_positive );					
+						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->plus_av_hdf5), bin_groups, false, sign_processing::only_positive );					
 						delete[] bin_groups;
 					}
 					{	
 						std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
 						if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->minus_av_hdf5), this->current_output_setup->minus_av_hdf5_groups,  bin_groups, bin_number))
 							return 0;
-						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->minus_av_hdf5), bin_groups,sign_processing::only_negative);					
+						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->minus_av_hdf5), bin_groups, false,sign_processing::only_negative);					
 						delete[] bin_groups;
 					}
 				}
@@ -898,7 +905,7 @@ int qmc_simulation::output_hdf5(int bin_number)
 						std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
 						if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->signless_av_hdf5), this->current_output_setup->signless_av_hdf5_groups,  bin_groups, bin_number))
 							return 0;
-						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->signless_av_hdf5), bin_groups, sign_processing::signless);	
+						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->signless_av_hdf5), bin_groups, false, sign_processing::signless);	
 						delete[] bin_groups;
 				}
 	return 1;

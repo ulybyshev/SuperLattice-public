@@ -59,8 +59,10 @@ def read_bin_td(file_info):
     """
     Read signs and data from a QMC bin file in a single pass.
     
-    Notice, that the sign is already multiplied to the data.
-    In jackknife reweighting we thus have to devide only by the average sign.
+    QMC bin files contain per-bin sign-normalized observables, i.e.
+    <O * sign>_bin / <sign>_bin.  Jackknife reweighting multiplies by the
+    bin sign again to reconstruct the numerator before dividing by the
+    jackknife average sign.
 
     This function parses a QMC txt data file to extract sign values and data blocks.
 
@@ -113,15 +115,19 @@ def read_bin_td(file_info):
     i = header_lines
 
 #------- PARSE HEADER -----#
-    #Parse header, sign values are in lines 2 and 5 (index 1 and 4)
+    # Parse header. Each sign is printed as:
+    # RE <mean real> <error real>
+    # IM <mean imag> <error imag>
     try:
         eq_parts = lines[1].split() 
+        eq_im_parts = lines[2].split()
         td_parts = lines[4].split()
+        td_im_parts = lines[5].split()
         
         # Col 0 contains the label.
         sign_val = np.array([
-            float(eq_parts[1]) + 1J * float(eq_parts[2]),
-            float(td_parts[1]) + 1J * float(td_parts[2])  
+            float(eq_parts[1]) + 1J * float(eq_im_parts[1]),
+            float(td_parts[1]) + 1J * float(td_im_parts[1])
         ])
         
     except (IndexError, ValueError) as e:
@@ -235,4 +241,3 @@ def read_bin_eq(file_path):
         return None
     
     return sign_val, data, k_indices
-

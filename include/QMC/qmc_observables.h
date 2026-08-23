@@ -14,15 +14,6 @@
 
 class qmc_output_setup;//to resolve circular depency
 
-#define COMPUTE_AVERAGE_ERROR(vec, average_out, error_out) \
-    do { \
-        observ_data __tmp_observ_data(&(vec)); \
-        __tmp_observ_data.error_average_calc(); \
-        average_out = __tmp_observ_data.average; \
-        error_out = __tmp_observ_data.error; \
-    } while (0)
-
-
 inline void COMPUTE_AVERAGE_ERROR_SIGN(
     auto& vec, auto& vec_sign,
     complex& average_out, complex& error_out,
@@ -33,6 +24,19 @@ inline void COMPUTE_AVERAGE_ERROR_SIGN(
     average_out = __tmp_observ_data.average;
     error_out = __tmp_observ_data.error;
 }
+
+
+inline void COMPUTE_AVERAGE_ERROR(
+    auto& vec,
+    complex& average_out, complex& error_out,
+    sign_processing flag_sign = sign_processing::full 
+) {
+    observ_data __tmp_observ_data(&vec, flag_sign);
+    __tmp_observ_data.error_average_calc();
+    average_out = __tmp_observ_data.average;
+    error_out = __tmp_observ_data.error;
+}
+
 
 #define COUNT_POS_NEG(vec, pos_count, neg_count) \
     do { \
@@ -83,10 +87,30 @@ public:
 ///////////////////////////////////
 	int N_formfactors;//number of formfactors to compute
 	std::vector<complex_template<float>>** formfactors;
+ //these arrays ar eonly used before rebinning
+    std::vector<complex_template<float>>** formfactors_signless;
+    std::vector<complex_template<float>>** formfactors_only_positive;
+    std::vector<complex_template<float>>** formfactors_only_negative;
+
 	//index (includes momentum) is defined by the following function:
 	long int index_formfactor(int momentum_index);
-	int compute_formfactor(int formfactor_count, complex_square_dense_matrix** equal_time_GF);
+	int compute_formfactor(int formfactor_count, complex_square_dense_matrix** equal_time_GF, complex current_sign);
 	regular_2el_operator** eq_time_op_list; //first index is correlator index,
+//for speedup: spatial correlations first
+
+    //cumulative averages for spatial correlators[corr_index][T][X][Y] - only used before rebonning
+    cumulative_observ_data<float>* spatial_formfactors;
+
+    //the following arrays are only used if the correspoding sign-options of the QMC process are set as true
+    cumulative_observ_data<float>* spatial_formfactors_signless;
+    cumulative_observ_data<float>* spatial_formfactors_only_positive;    
+    cumulative_observ_data<float>* spatial_formfactors_only_negative;
+
+    //final fourier transformation
+    void compute_formfactors_fourier(int formfactor_count, std::vector<complex_template<float>>** current_formfactors_corr,cumulative_observ_data<float>* current_spatial_formfactor);
+////////////////////////////////////////
+
+
 
 	//separately - particle number per sublattice per spin (and the last one int the array is for total particle number)
 	int N_particle_numbers;
@@ -117,10 +141,27 @@ public:
 ///////////////////////////////////
 	int N_reg_corr;//number of correlators to compute
 	std::vector<complex_template<float>>** double_electron_corr;
+    //these arrays ar eonly used before rebinning
+    std::vector<complex_template<float>>** double_electron_corr_signless;
+    std::vector<complex_template<float>>** double_electron_corr_only_positive;
+    std::vector<complex_template<float>>** double_electron_corr_only_negative;
 	//index (includes  time) is defined by the following function:
 	long int index_2electron_corr(int momentum_index, int delta_time);
-	int compute_2electron_corr(int correlator_index, int time0, complex_square_dense_matrix_float** time_displaced_GF, complex_square_dense_matrix_float** time_displaced_GF_inv, complex_square_dense_matrix** equal_time_GF);
+	int compute_2electron_corr(int correlator_index, int time0, complex_square_dense_matrix_float** time_displaced_GF, complex_square_dense_matrix_float** time_displaced_GF_inv, complex_square_dense_matrix** equal_time_GF, complex current_sign);
 	regular_2el_operator*** reg_obs_op_list; //first index is correlator index, the second is 0 or 1 - fiorst and second operator in correlator (can be equal)
+
+    //cumulative averages for spatial correlators[corr_index][T][X][Y] - only used before rebonning
+    cumulative_observ_data<float>* spatial_double_electron_corr;
+
+    //the following arrays are only used if the correspoding sign-options of the QMC process are set as true
+    cumulative_observ_data<float>* spatial_double_electron_corr_signless;
+    cumulative_observ_data<float>* spatial_double_electron_corr_only_positive;    
+    cumulative_observ_data<float>* spatial_double_electron_corr_only_negative;
+
+
+    //final fourier transformation
+    void compute_2electron_corr_fourier(int correlator_index, std::vector<complex_template<float>>** current_double_electron_corr,cumulative_observ_data<float>* current_spatial_correlator);
+
 ///////////////////////////////////
 ///////////////////////////////////
 
@@ -152,6 +193,10 @@ public:
 
 	qmc_observables(qmc_lattice_base* LAT_QMC_in);
 
+    //preparations for bin simulation
+    void memory_allocation_one_bin();
+    void postprocessing_one_bin();
+
 	int update_equal_time_observables(complex phase_in, complex_square_dense_matrix** current_GF);
 	//number of current GF should be consistent with number of determinants in LT_QMC_current
 	int update_time_displaced_observables(complex phase_in, int time0, complex_square_dense_matrix_float** time_displaced_GF, complex_square_dense_matrix_float** time_displaced_GF_inv, complex_square_dense_matrix** equal_time_GF);
@@ -161,10 +206,11 @@ public:
 
 //function which takes another object of class observable and collapses all values of observables in it into osingle values in arrays in the current object (rebinning)
 	int rebinning(qmc_observables* bindata, sign_processing flag_sign_choice=sign_processing::full);
-
-	void data_processing_output(char* filename_template, sign_processing flag_sign_choice=sign_processing::full);
+//flag_final_processing ==true - if it is final processing for cumulative average - errors are computed through the fluctuations of averages over bins, not through takin into account the erro fo sign explicitly. 
+//otherwise - normal computation of errors
+	void data_processing_output(char* filename_template, bool flag_final_processing,  sign_processing flag_sign_choice=sign_processing::full);
 #ifdef   __HDF5_USAGE
-	void data_processing_output_hdf5(H5::H5File* file_output,std::vector<H5::Group>* groups_output, sign_processing flag_sign_choice=sign_processing::full);
+	void data_processing_output_hdf5(H5::H5File* file_output,std::vector<H5::Group>* groups_output, bool flag_final_processing,  sign_processing flag_sign_choice=sign_processing::full);
 #endif
 
 	//output of histograms for observables equal_or_displaced=true measn that those are equal time observables (different source of sign for the histogram)

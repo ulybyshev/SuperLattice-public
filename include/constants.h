@@ -3,6 +3,16 @@
 #ifndef   __SL_CONSTANTS
 #define   __SL_CONSTANTS
 
+
+enum class QMC_initialization {//how QMC is initialized
+	vacuum, //allfields start from zero, except discrete opnes - those start from random
+    chaos,//all fields start from random values, dispersion 1.0 for all continuous fields
+    initial_conf//all fields start from provided initial configuration
+};
+
+extern QMC_initialization _QMC_init;
+extern char _QMC_init_conf_file[1024];
+
 extern bool _dry_run;
 extern bool _executable_QMC_projection;//should be turned true in QMC and projection routine to select the mandatory command line options
 
@@ -66,6 +76,7 @@ extern double _alpha_ED;
 extern bool _TB_corrR;
 extern char _TB_corrR_file[1024];
 extern bool _TB_corrI;
+extern bool _TB_corrI_output;//if false (and it is false by default) - EUclidean correators are not computed in TB regime, goes directly to spectral functions
 extern char _TB_corrI_file[1024];
 extern bool _TB_eq_corr;
 extern char _TB_eq_corr_file[1024];
@@ -93,6 +104,7 @@ extern char _QMC_potentialsC1_file[1024];
 extern bool _QMC_potentialsC2;
 extern char _QMC_potentialsC2_file[1024];
 extern bool _QMC_complex_fields;//if true, turns on complex fields e.g. for  complex langevin, thimbles or GF solutions (right now used for the import of complex saddle point field configurations)
+extern double _QMC_complex_shiftC1; //complex shift for C1 fields
 extern bool _QMC_save_configurations;
 extern bool _QMC_import_configurations;//if true, configurations are imported from files,
 extern char _QMC_import_conf_file[1024];//list of file names for each bin of imported configurations
@@ -123,6 +135,7 @@ extern bool _QMC_nondiag_corr1;//if true, compute spin and sublattice-nodiagonal
 //extern double _QMC_max_runtime;//maximum runtime in seconds for QMC calculation; if -1, no time limit is enforced (default: -1)
 extern bool _HDF5_output;//bindata output in hdf5 format
 
+
 //for kinetic theory
 extern bool _flag_kinetic_theory;//if true - switch to kinetic theory calculation
 // for lattice defined in general geometry and hopping files and potentials defined using QMC potentials 
@@ -138,6 +151,8 @@ extern bool _an_cont_flag_checkpoint;//true if launch from already thermalized c
 extern char _an_cont_checkpoint_file[1024];//checkpoint file if start fro already thermalized configurations
 extern char _an_cont_covariance_file[1024];//file for the covariance matrix
 extern bool _an_use_full_covariance; //usage of covariance matrix
+extern int _AC_openmp_threads;
+extern bool _an_cont_verbose; //verbose mode of abalytical continuation with more detailed logs saved
 
 const double _spin_symmetry_precision=1.0e-10;
 
@@ -151,6 +166,7 @@ extern int _fixed_number_schur_iterations;
 
 //to reduce number of non-zero elements in the Hamiltonian matrix
 #define _TOLERANCE_ZERO_HOPPING 1.0e-10
+
 
 #endif
 

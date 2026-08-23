@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string>
+#include <sys/time.h>
+#include <ctime>
 #include <algorithm>
 
 //true if option exists, false otherwise
@@ -34,5 +36,11 @@ void print_parameters(FILE* file_out=NULL);
 FILE* fopen_my(char const* filename, char const* aim);
 //gives full filename used in the above function
 void full_filename_my(const char* filename, char* full_filename);
+
+//for printing the timestamp
+//to store initial time when code started 
+static struct timeval program_start_time;
+void initialize_timer();
+void print_elapsed_time(FILE* file_out);
 
 #endif

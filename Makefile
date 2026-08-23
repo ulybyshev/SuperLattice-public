@@ -74,6 +74,19 @@ endif
 #LIBRARIES 
 LIB:=$(GNU_GSL_DIR)/lib/libgsl.a   $(SUPERLU_LIB)   $(GNU_GSL_DIR)/lib/libgslcblas.a   -lm  $(HDF5_LIB)
 
+#version control
+GIT_COMMIT_HASH := $(shell git rev-parse --short HEAD)
+GIT_COMMIT_HASH_FULL := $(shell git rev-parse HEAD)
+GIT_COMMIT_DATE := $(shell git log -1 --format=%ai)
+GIT_BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
+GIT_MODIFIED := $(shell test -z "$$(git status --porcelain)" && echo "clean" || echo "modified")
+
+VERFLAGS := '-D__GIT_COMMIT_HASH="$(GIT_COMMIT_HASH)"'
+VERFLAGS += '-D__GIT_COMMIT_HASH_FULL="$(GIT_COMMIT_HASH_FULL)"'
+VERFLAGS += '-D__GIT_COMMIT_DATE="$(GIT_COMMIT_DATE)"'
+VERFLAGS += '-D__GIT_BRANCH="$(GIT_BRANCH)"'
+VERFLAGS += '-D__GIT_MODIFIED="$(GIT_MODIFIED)"'
+
 #Optimization (-O1, -O2 or -O3) and openMP (openMP is needed for superLU in any case)
 ifeq ($(COMPILERS), $(GNU_COMPILER))
 SYSTEM_SPECIFIC:=-std=c++20  $(OPENMP_OPTION)
@@ -81,7 +94,7 @@ endif
 ifeq ($(COMPILERS), $(MAC_COMPILER))
 SYSTEM_SPECIFIC:=-std=c++20  $(OPENMP_OPTION)
 endif
-OPT:=-Wall $(DEBUG_OPTION)  $(OPTIMIZATION_OPTION)  $(SYSTEM_SPECIFIC)  $(OPTIONAL_FUNCTIONS)
+OPT:=-Wall $(DEBUG_OPTION)  $(OPTIMIZATION_OPTION)  $(SYSTEM_SPECIFIC)  $(OPTIONAL_FUNCTIONS) $(VERFLAGS)
 
 
 #directory for .o files

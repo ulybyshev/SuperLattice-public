@@ -909,9 +909,20 @@ general_operator elementary_commutation(operator_product* input_product, bool* f
 }
 
 
-general_operator inverse_normal_ordering(general_operator* input_operator, int stage_number)
+
+//functions to speedup inverse normal ordering
+general_operator build_general_operator_from_terms(const std::vector<operator_product>& terms)
 {
-    general_operator result(0.0);
+    general_operator result(static_cast<unsigned long long int>(terms.size()));
+    for(unsigned long long int term_index=0; term_index<terms.size(); term_index++)
+    {
+            result.list_terms[term_index]=terms[term_index];
+    }
+    return result;
+}
+
+void inverse_normal_ordering_collect(general_operator * input_operator, int stage_number, std::vector<operator_product>& collected_terms)
+{
    if(stage_number==0)//quick check that the operator is already ordered 
     {
         bool already_sorted=true;
@@ -928,8 +939,15 @@ general_operator inverse_normal_ordering(general_operator* input_operator, int s
             }   
         }
         if(already_sorted)
-        {
-            return remove_repeated_products(input_operator);
+        {   
+            general_operator reduced=remove_repeated_products(input_operator);
+
+            collected_terms.insert(
+                collected_terms.end(),
+                std::make_move_iterator(reduced.list_terms),
+                std::make_move_iterator(reduced.list_terms + reduced.number_terms) 
+            );
+            return;
         }
     }
     
@@ -938,20 +956,33 @@ general_operator inverse_normal_ordering(general_operator* input_operator, int s
         if(check_inverse_normal_order(&(input_operator->list_terms[count_term])))
         {
             if(sort_ascending(&(input_operator->list_terms[count_term])))
-                 result=result + input_operator->list_terms[count_term];
+                collected_terms.push_back(input_operator->list_terms[count_term]);
         }
         else
         {
-            general_operator intermediate_result=elementary_commutation( &(input_operator->list_terms[count_term] ));
-            result=result + inverse_normal_ordering(&intermediate_result, stage_number+1);
+            general_operator intermediate_result = elementary_commutation(&(input_operator->list_terms[count_term]));
+            std::vector<operator_product> nested_terms;
+            inverse_normal_ordering_collect(&intermediate_result, stage_number+1, nested_terms);
+
+            collected_terms.insert(
+                collected_terms.end(),
+                std::make_move_iterator(nested_terms.begin()),
+                std::make_move_iterator(nested_terms.end())
+            );
         }
     }
-    if(stage_number==0)
-    {
-        return remove_repeated_products(&result);
-    }
-    else
-        return result;
+}
+
+
+general_operator inverse_normal_ordering(general_operator* input_operator)
+{
+    std::vector<operator_product> collected_terms;
+    collected_terms.reserve(input_operator->number_terms);
+    inverse_normal_ordering_collect(input_operator, 0, collected_terms);
+
+    general_operator result = build_general_operator_from_terms(collected_terms);
+
+    return remove_repeated_products(&result);  
 }
 
 

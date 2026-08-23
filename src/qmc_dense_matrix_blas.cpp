@@ -520,8 +520,10 @@ void  matrix_mult_matrix_openmp  (complex_square_dense_matrix* C, complex_square
 	{
 		KB*=2;
 		if(C->size%KB!=0)
+		{
+			KB/=2;
 			break;
-
+		}
 		MB=C->size/KB;
 		number_threads_local= preferrable_number_threads_linalg( 1LL*KB*KB, 4LL*MB*MB*MB);
 		if(number_threads_local==_QMC_openmp_threads)

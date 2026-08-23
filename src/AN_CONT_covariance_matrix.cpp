@@ -39,8 +39,11 @@ bool covariance_matrix_data::read_covariance_matrix(const char* filename, FILE* 
 	}
 	fclose(input_file);
 
-	fprintf(log_file, "\nInitial Covariance matrix:\n");
-	covariance_matrix_initial.print_matrix(log_file);
+	if( _an_cont_verbose)
+	{
+		fprintf(log_file, "\nInitial Covariance matrix:\n");
+		covariance_matrix_initial.print_matrix(log_file);
+	}
 
 	fprintf(log_file, "Error rescaling %.15le\n", error_rescaling); 
 
@@ -87,8 +90,11 @@ bool covariance_matrix_data::read_covariance_matrix(const char* filename, FILE* 
 			covariance_matrix->set_element(n,k,current_element);
 		}
 
-		fprintf(log_file, "\nFinal Covariance matrix:\n");
-		covariance_matrix->print_matrix(log_file);
+		if( _an_cont_verbose)
+		{
+			fprintf(log_file, "\nFinal Covariance matrix:\n");
+			covariance_matrix->print_matrix(log_file);
+		}
 
 		if(force_sum_rule)
 			covariance_matrix->set_element(0,0,-1.0e3);
@@ -107,9 +113,11 @@ bool covariance_matrix_data::read_covariance_matrix(const char* filename, FILE* 
 			}
 		}
 
-
-		fprintf(log_file, "\nCovariance matrix eigenvectors:\n");
-		covariance_eigenvectors->print_matrix(log_file);
+		if( _an_cont_verbose)
+		{
+			fprintf(log_file, "\nCovariance matrix eigenvectors:\n");
+			covariance_eigenvectors->print_matrix(log_file);
+		}
 	}
 	else
 	{

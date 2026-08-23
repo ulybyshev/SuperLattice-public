@@ -8,6 +8,7 @@
 #include "exact_diagonalization/operator_product.h"
 #include "c_coefficients.h"
 #include "input_output.h"
+#include <vector> //for std::vector
 
 class general_operator
 {
@@ -147,7 +148,7 @@ general_operator elementary_commutation(operator_product* input_product, bool* f
 general_operator remove_non_equal_terms(general_operator* input_operator, bool flag_spins_separated=false);//removes all terms where number of creation and annihilation operators is not equal (if flag_spins_separated==true - this property is used for each spin component separately - green function is deiagonal in spin basis)
 //works only for normally ordered operator!!
 general_operator remove_repeated_operators_terms(general_operator* input_operator); //removes all terms where there are repeated creation of annihilation operators
-general_operator inverse_normal_ordering(general_operator* input_operator, int stage_number=0);//returns equal general operator where all terms are inversely normaly ordered
+general_operator inverse_normal_ordering(general_operator* input_operator);//returns equal general operator where all terms are inversely normaly ordered
 // (annihilation first, creation second).
 
 //for product of two normally normally ordered operators
@@ -157,6 +158,8 @@ general_operator inverse_normal_ordering_2op(general_operator* input_operatorS, 
 
 
 /////////////////////
-
+//functions to speedup inverse normal ordering of operator expressions
+general_operator build_general_operator_from_terms(const std::vector<operator_product>& terms);
+void inverse_normal_ordering_collect(general_operator * input_operator, int stage_number, std::vector<operator_product>& collected_terms);
 
 #endif

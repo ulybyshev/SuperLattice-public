@@ -33,6 +33,7 @@ class AnalysisConfig:
     remove_sac_checkpoint: Optional[bool]
     force_ana: Optional[bool]
     rebuild_ana_script: Optional[bool]
+    no_sac_cov: Optional[bool]
     
 
 
@@ -122,6 +123,15 @@ def parse_args_error_wrapped():
         default=argparse.SUPPRESS,
         help="Show this help message and exit.",
     )
+    
+    parser.add_argument(
+        "--no_sac_cov",
+        "-no_sac_cov",
+        action="store_true",
+        default=False,
+        help="Turn off covariance in generation of analytical continuation script."
+    )
+
 
     parser.add_argument(
         "--rebuild_ana_script",
@@ -345,6 +355,9 @@ def parse_args_error_wrapped():
     sim_path = os.path.abspath(sim_path)
     if save_folder:
         save_folder = os.path.abspath(save_folder)
+    
+    
+
 
     
     return AnalysisConfig(
@@ -370,7 +383,8 @@ def parse_args_error_wrapped():
         remove_sac_checkpoint=args.remove_sac_checkpoint,
         include_sac_checkpoint=args.include_sac_checkpoint,
         force_ana=args.force_ana,
-        rebuild_ana_script=args.rebuild_ana_script
+        rebuild_ana_script=args.rebuild_ana_script,
+        no_sac_cov=args.no_sac_cov,
     )
 
 # if __name__=="__main__":

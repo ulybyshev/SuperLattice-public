@@ -21,14 +21,34 @@ public:
 	complex error;
 	long int  N_conf;
 
-	observ_data(std::vector<complex>* initial_data)
+	template <typename observable_type>
+	observ_data(std::vector<observable_type>* initial_data,  sign_processing flag_sign_choice=sign_processing::full)
 	{
 		N_conf=initial_data->size();
 		data=(complex*) calloc(N_conf,sizeof(complex));
-		for(long int i=0; i<N_conf; i++)
+
+		if(flag_sign_choice==sign_processing::signless)
 		{
-			data[i]=initial_data->at(i);
+			for(long int i=0; i<N_conf; i++)
+			{
+				data[i]=fabs((initial_data->at(i)).re);
+			}
 		}
+		else if(flag_sign_choice==sign_processing::only_positive || flag_sign_choice==sign_processing::only_negative)
+		{
+			for(long int i=0; i<N_conf; i++)
+			{
+				data[i]=1.0;
+			}
+		}
+		else
+		{
+			for(long int i=0; i<N_conf; i++)
+			{
+				data[i]=complex( (initial_data->at(i)).re, (initial_data->at(i)).im);
+			}
+		}
+
 	}
 
 	template <typename observable_type>
@@ -58,11 +78,11 @@ public:
 		    }
 			else if(flag_sign_choice==sign_processing::signless)
 		    {
-				data[i]=complex(initial_data->at(count).re,initial_data->at(count).im);i++;
+				data[i]=complex(initial_data->at(count).re,initial_data->at(count).im) *complex(fabs((initial_data_sign->at(count)).re), 0.0);i++;
 		    }			
 		    else
 		    {
-			if(flag_sign_choice==sign_processing::only_positive && (initial_data_sign->at(count)).re>0.0) //in this case the sign is disregarded
+			if(flag_sign_choice==sign_processing::only_positive && (initial_data_sign->at(count)).re>0.0) //in this case the sign is disregarded completely
 			{
 			    data[i]=complex(initial_data->at(count).re,initial_data->at(count).im);i++;
 			}
@@ -252,9 +272,213 @@ public:
 	}
 };
 
+template <typename complex_part_type> //built on top of double or float - because real of imag parts are separated explicitly
+class cumulative_observ_data//class for cumulative calculation of errors
+{
+	private:
+	sign_processing local_sign_processing;
+	complex_template<complex_part_type>* cumulative_data;
+	complex_template<complex_part_type> cumulative_sign;
+	unsigned long int counter;//number of data points
+
+	//for the data structure:
+	unsigned long int* dim;//dimensions sizes
+	int N_dimensions;
+
+	public:
+	template <typename... Indices>
+	inline unsigned long int get_index(Indices... indices) const
+	{
+		constexpr size_t N_indices = sizeof...(indices);
+
+		if (N_indices != static_cast<size_t>(N_dimensions))
+		{return -10;} //TODO add throwing  error messages
+
+    	unsigned long int idx[] = {indices...};
+
+    	unsigned long int result = 0;
+
+   		for (int d = 0; d < N_dimensions; ++d)
+       		 result = result * dim[d] + idx[d];
+
+   	 	return result;
+	}
+
+	template <typename... Indices>
+	cumulative_observ_data (sign_processing sign_proc_in, Indices... dimensions)
+	{
+		local_sign_processing=sign_proc_in;
+		N_dimensions=static_cast<int> (sizeof...(dimensions));
+		unsigned long int idx[] = {dimensions...};
+
+		dim=new unsigned long int[N_dimensions];
+		unsigned long int data_size=1;
+		for (int d = 0; d < N_dimensions; ++d)
+		{
+			dim[d]=idx[d];
+			data_size*=dim[d];
+		}
+		cumulative_data=new complex_template<complex_part_type>[data_size];
+		for(unsigned long int data_count=0; data_count<data_size; ++data_count)
+			cumulative_data[data_count]=0.0;
+
+		counter=0;
+		cumulative_sign=0.0;
+	}
+	~cumulative_observ_data()
+	{
+		delete[] cumulative_data;
+		delete[] dim;
+	}
+
+
+	template <typename... Indices>
+	void add_data(complex current_data, complex current_sign, Indices... data_indexes)
+	{
+		unsigned long int index = get_index(data_indexes...);
+		switch (local_sign_processing)
+		{
+    		case sign_processing::full:
+        	{
+				complex delta=current_data*current_sign;
+				cumulative_data[index]=cumulative_data[index] + complex_template<complex_part_type>(delta.re, delta.im);
+        		break;
+			}
+   			 case sign_processing::only_positive:
+       		{
+				if(current_sign.re>0.0)
+				{
+					cumulative_data[index]=cumulative_data[index] + complex_template<complex_part_type>(current_data.re, current_data.im);
+				}
+        		break;
+			}
+   			case sign_processing::only_negative:
+      		{
+				if(current_sign.re<0.0)
+				{
+					cumulative_data[index]=cumulative_data[index] + complex_template<complex_part_type>(current_data.re, current_data.im);
+				}
+       		 	break;
+			}
+    		case sign_processing::signless:
+       		{
+				double s_abs=fabs(current_sign.re);
+				complex delta=current_data*s_abs;
+				cumulative_data[index]=cumulative_data[index] + complex_template<complex_part_type>(delta.re, delta.im);
+        		break;
+			}
+   			default:
+       		{;
+        		break;
+			}
+		}
+	}
+
+	template <typename... Indices>
+	void add_sign(complex current_sign)
+	{
+		switch (local_sign_processing)
+		{
+    		case sign_processing::full:
+        	{
+				cumulative_sign=cumulative_sign  + complex_template<complex_part_type>(current_sign.re, current_sign.im);
+				counter++;
+        		break;
+			}
+   			 case sign_processing::only_positive:
+       		{
+				if(current_sign.re>0.0)
+				{
+					counter++;
+				}
+        		break;
+			}
+   			case sign_processing::only_negative:
+      		{
+				if(current_sign.re<0.0)
+				{
+					counter++;
+				}
+       		 	break;
+			}
+    		case sign_processing::signless:
+       		{
+				cumulative_sign=cumulative_sign  + complex_template<complex_part_type>(fabs(current_sign.re), 0.0);
+				counter++;
+        		break;
+			}
+   			default:
+       		{;
+        		break;
+			}
+		}
+	}
+
+
+	template <typename... Indices>
+	void data_sign_average(complex* data_average, complex* sign_average, Indices... data_indexes)
+	{
+		unsigned long int index = get_index(data_indexes...);
+		switch (local_sign_processing)
+		{
+    		case sign_processing::full:
+        	{
+				*sign_average=complex(cumulative_sign.re, cumulative_sign.im)/(double)counter;
+				complex_template<complex_part_type> current_data=cumulative_data[index];
+				*data_average=complex(current_data.re, current_data.im)/(double)counter;
+				*data_average=(*data_average)/(*sign_average);
+        		break;
+			}
+   			 case sign_processing::only_positive:
+       		{
+				*sign_average=1.0;
+				complex_template<complex_part_type> current_data=cumulative_data[index];
+				*data_average=complex(current_data.re, current_data.im)/(double)counter;
+        		break;
+			}
+   			case sign_processing::only_negative:
+      		{
+				*sign_average=1.0;
+				complex_template<complex_part_type> current_data=cumulative_data[index];
+				*data_average=complex(current_data.re, current_data.im)/(double)counter;
+       		 	break;
+			}
+    		case sign_processing::signless:
+       		{
+				*sign_average=complex(cumulative_sign.re, cumulative_sign.im)/(double)counter;
+				complex_template<complex_part_type> current_data=cumulative_data[index];
+				*data_average=complex(current_data.re, current_data.im)/(double)counter;
+				*data_average=(*data_average)/(*sign_average);
+        		break;
+			}
+   			default:
+       		{;
+        		break;
+			}
+		}
+	}
+	
+	template <typename... Indices>
+	void data_sign_average(complex_template<complex_part_type>* data_average, complex_template<complex_part_type>* sign_average, Indices... data_indexes)
+	{
+		complex internal_data_average, internal_sign_average;
+		data_sign_average(&internal_data_average, &internal_sign_average, data_indexes...);
+		*data_average=complex_template<complex_part_type>(internal_data_average.re, internal_data_average.im);
+		*sign_average=complex_template<complex_part_type>(internal_sign_average.re, internal_sign_average.im);
+	}
+
+
+};
+
+
+
+
+
+
+
 
 /*
-//we have 2d massive G[Npoints][Nvalues], this function makes covariance matrix calculation
+//we have 2d arrays G[Npoints][Nvalues], this function makes covariance matrix calculation
 void cov_matrix_calculation(long int  Npoints, long int  Nvalues,double** cov_matrix, double** G)
 {
 	long int  count_point;
@@ -288,4 +512,8 @@ void cov_matrix_calculation(long int  Npoints, long int  Nvalues,double** cov_ma
 	free(av_values);
 }
 */
+
+
+
+
 #endif

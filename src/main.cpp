@@ -1,5 +1,4 @@
 #include <stdlib.h>
-#include <ctime>
 #include "constants.h"
 #include "input_output.h" 
 #include "lattice.h"
@@ -29,6 +28,7 @@ int main(int argc, char ** argv)
 			fclose(general_log);
 		return 1;
 	}
+	initialize_timer();
 
 	print_parameters(general_log);
   	fflush(general_log);
@@ -175,11 +175,14 @@ int main(int argc, char ** argv)
 			bool res_jjc=JJC.prepare_for_computation(count_pair_corr);
 			fprintf(general_log, "current-current correlator %d data preparation result=%d\n", count_pair_corr, res_jjc);fflush(general_log);
 
-			char filename_current[1024];
-			sprintf(filename_current, "current_current_correlator_result%d.txt", count_pair_corr);
-			FILE* file_current_output=fopen_my(filename_current, "w");
-			JJC.correlator_output(_euclidean_time_Nt, file_current_output);
-			fclose(file_current_output);
+			if(_TB_corrI_output)
+			{
+				char filename_current[1024];
+				sprintf(filename_current, "current_current_correlator_result%d.txt", count_pair_corr);
+				FILE* file_current_output=fopen_my(filename_current, "w");
+				JJC.correlator_output(_euclidean_time_Nt, file_current_output);
+				fclose(file_current_output);
+			}
 
 			char filename_cond_full[1024];
 			sprintf(filename_cond_full, "conductivity_full_result%d.txt", count_pair_corr);
@@ -252,6 +255,7 @@ int main(int argc, char ** argv)
 	if(_QMC_calculation)
 	{
 		fprintf(general_log, "QMC regime with beta=%.15le  Nt=%d _exp_H=%d\n", _inverse_temperature, _euclidean_time_Nt, _flag_exp_H);fflush(general_log);
+		print_elapsed_time(general_log);
 
 		qmc_potentials_squares POT_D_QMC; //for discrete field
 		qmc_potentials_squares POT_C1_QMC; //ffor the squares-coupled continuous field
@@ -267,39 +271,48 @@ int main(int argc, char ** argv)
 			fprintf(general_log, "QMC potentials D input\n");fflush(general_log);
 			FILE* p_file_input=fopen(_QMC_potentialsD_file, "r");
 			FILE* potentials_out=fopen_my("POT_D_QMC.txt", "w");
-			FILE* potentials_out_plot=fopen_my("POT_D_QMC_plot.txt", "w");
 			potentials_OK_D=POT_D_QMC.format(p_file_input, &S1, potentials_out);
 			fclose(p_file_input);
-			POT_D_QMC.print_potentials(potentials_out);
-			POT_D_QMC.print_potentials_for_plot(potentials_out_plot);
+			if(_test_geometry)
+			{
+				FILE* potentials_out_plot=fopen_my("POT_D_QMC_plot.txt", "w");
+				POT_D_QMC.print_potentials(potentials_out);
+				POT_D_QMC.print_potentials_for_plot(potentials_out_plot);
+				fclose(potentials_out_plot);
+			}
 			fclose(potentials_out);
-			fclose(potentials_out_plot);
 		}
 		if(_QMC_potentialsC1)
 		{
 			fprintf(general_log, "QMC potentials C1 input\n");fflush(general_log);
 			FILE* p_file_input=fopen(_QMC_potentialsC1_file, "r");
 			FILE* potentials_out=fopen_my("POT_C1_QMC.txt", "w");
-			FILE* potentials_out_plot=fopen_my("POT_C1_QMC_plot.txt", "w");
 			potentials_OK_C1=POT_C1_QMC.format(p_file_input, &S1, potentials_out);
 			fclose(p_file_input);
-			POT_C1_QMC.print_potentials(potentials_out);
-			POT_C1_QMC.print_potentials_for_plot(potentials_out_plot);
+			if(_test_geometry)
+			{
+				FILE* potentials_out_plot=fopen_my("POT_C1_QMC_plot.txt", "w");
+				POT_C1_QMC.print_potentials(potentials_out);
+				POT_C1_QMC.print_potentials_for_plot(potentials_out_plot);
+				fclose(potentials_out_plot);
+			}
 			fclose(potentials_out);
-			fclose(potentials_out_plot);
 		}
 		if(_QMC_potentialsC2)
 		{
 			fprintf(general_log, "QMC potentials C2 input\n");fflush(general_log);
 			FILE* p_file_input=fopen(_QMC_potentialsC2_file, "r");
 			FILE* potentials_out=fopen_my("POT_C2_QMC.txt", "w");
-			FILE* potentials_out_plot=fopen_my("POT_C2_QMC_plot.txt", "w");
 			potentials_OK_C2=POT_C2_QMC.format(p_file_input, &S1, potentials_out);
 			fclose(p_file_input);
-			POT_C2_QMC.print_potentials(potentials_out);
-			POT_C2_QMC.print_potentials_for_plot(potentials_out_plot);
+			if(_test_geometry)
+			{
+				FILE* potentials_out_plot=fopen_my("POT_C2_QMC_plot.txt", "w");
+				POT_C2_QMC.print_potentials(potentials_out);
+				POT_C2_QMC.print_potentials_for_plot(potentials_out_plot);
+				fclose(potentials_out_plot);
+			}
 			fclose(potentials_out);
-			fclose(potentials_out_plot);
 		}
 		if( (!potentials_OK_D && !potentials_OK_C1 && !potentials_OK_C2) || (!_QMC_potentialsD && !_QMC_potentialsC1 && !_QMC_potentialsC2) )
 		{
@@ -339,7 +352,32 @@ int main(int argc, char ** argv)
 #endif
 		}
 
-		LAT_QMC->init_vacuum();
+		switch (_QMC_init)
+		{
+			case QMC_initialization::initial_conf:
+			{
+				FILE* init_conf_file=fopen(_QMC_init_conf_file, "r");
+				complex current_phase;
+				LAT_QMC->import_configuration(init_conf_file, &current_phase);
+				fclose(init_conf_file);
+				fprintf(general_log, "QMC initialization from initial configuration stored in %s ; phase=%.15le + I %.15le\n", _QMC_init_conf_file, current_phase.re, current_phase.im);
+				fflush(general_log);
+				break;
+			}
+			case QMC_initialization::chaos:
+			{
+				LAT_QMC->init_chaos(1.0,1.0);
+				fprintf(general_log, "QMC initialization from random conf\n");fflush(general_log);
+				break;
+			}
+			default:
+			{
+				LAT_QMC->init_vacuum();
+				fprintf(general_log, "QMC initialization from vacuum\n");fflush(general_log);
+				break;
+			}
+		}
+
 		FILE* conf_initial=fopen_my("QMC_conf_initial.txt", "w");
 		LAT_QMC->print_configuration(conf_initial);
 		fclose(conf_initial);
@@ -363,7 +401,7 @@ int main(int argc, char ** argv)
 			{
 				char filename[1024];
 				sprintf(filename, "effective_TB_results");		
-				QMC_bin.LAT_OBS_current->data_processing_output(filename);
+				QMC_bin.LAT_OBS_current->data_processing_output(filename, false);
 			}
 		}
 		else
@@ -376,6 +414,9 @@ int main(int argc, char ** argv)
 
 			if(!_QMC_import_configurations)
 			{
+				fprintf(general_log, "Thermalization started\n");
+				print_elapsed_time(general_log);fflush(general_log);
+
 				qmc_simulation QMC_therm(_QMC_therm_Nsweeps, LAT_QMC);
 				QMC_therm.set_update_type(STlocal_update_type::STlocal_basic);
 				QMC_therm.compute_observables=false;
@@ -389,13 +430,19 @@ int main(int argc, char ** argv)
 				fprintf(general_log, "Nbins= %d, Configuration lists import from %s\n",_QMC_Nbins, _QMC_import_conf_file);fflush(general_log);
 			}
 
-
+			if(_QMC_Nsweeps%2==0 && _QMC_Nsweeps>1)
+			{
+				_QMC_Nsweeps--;
+				fprintf(general_log, "Nsweeps was updated to %d \n", _QMC_Nsweeps);fflush(general_log);
+			}
 			for(int count_bins=0; count_bins<_QMC_Nbins; count_bins++)
 			{
-				
 				qmc_simulation QMC_bin(_QMC_Nsweeps, LAT_QMC, &bin_output_setup);
 				if(!_QMC_import_configurations)
 				{
+					fprintf(general_log, "bin %d started\n", count_bins+1);
+					print_elapsed_time(general_log);fflush(general_log);
+
 					QMC_bin.set_update_type(STlocal_update_type::STlocal_basic);
 					QMC_bin.one_bin();
 				}
@@ -427,22 +474,24 @@ int main(int argc, char ** argv)
 				//output of running average
 				if(count_bins>0)
 				{
-					QMC_bindata.data_processing_output("qmc_cumulative_averages");
+					QMC_bindata.data_processing_output("qmc_cumulative_averages", true);
 					if(_QMC_no_sign)
 					{
-						QMC_bindata_signless.data_processing_output("qmc_cumulative_signless_averages", sign_processing::signless);
+						QMC_bindata_signless.data_processing_output("qmc_cumulative_signless_averages", true, sign_processing::signless);
 					}
 				}
 				
 			}
-		
+			fprintf(general_log, "QMC finished\n");
+			print_elapsed_time(general_log);fflush(general_log);
+
 			if(_QMC_import_configurations)
 				fclose(import_configurations);
 
-			QMC_bindata.data_processing_output("QMC_data_output");
+			QMC_bindata.data_processing_output("QMC_data_output", true);
 			if(_QMC_no_sign)
 			{
-				QMC_bindata_signless.data_processing_output("QMC_data_signless_output", sign_processing::signless);
+				QMC_bindata_signless.data_processing_output("QMC_data_signless_output", true, sign_processing::signless);
 			}
 		}
 

@@ -11,7 +11,7 @@ void Wick_term::create_zero_object( bool* success_flag)
         if(success_flag!=NULL)
             *success_flag=false;
         constant_factor=0.0;
-        GF_indexes=new int [2*det_size];
+        GF_indexes=new uint16_t [2*det_size];
         time_indexes=new bool [2*det_size];
 }
 
@@ -64,7 +64,7 @@ Wick_term::Wick_term(operator_product* operator_input_smaller_time, operator_pro
     else 
     {
         det_size=(number_creation_total);
-        GF_indexes=new int [2*det_size];
+        GF_indexes=new uint16_t [2*det_size];
         time_indexes=new bool [2*det_size];
         
         constant_factor=complex_template<float>( (operator_input_smaller_time->constant_factor* operator_input_larger_time->constant_factor).re, (operator_input_smaller_time->constant_factor* operator_input_larger_time->constant_factor).im);
@@ -108,7 +108,7 @@ Wick_term& Wick_term::operator=(const  Wick_term& source)
     constant_factor=source.constant_factor;
     det_size=source.det_size;
 
-    int* GF_indexes_new=new int [2*det_size];
+    uint16_t* GF_indexes_new=new uint16_t [2*det_size];
     bool* time_indexes_new=new bool [2*det_size];
 
     for(int det_i=0; det_i<2*det_size; det_i++)
@@ -131,7 +131,7 @@ Wick_term::Wick_term(const  Wick_term& source)
     constant_factor=source.constant_factor;
     det_size=source.det_size;
 
-    GF_indexes=new int [2*det_size];
+    GF_indexes=new uint16_t [2*det_size];
     time_indexes=new bool [2*det_size];
 
     for(int det_i=0; det_i<2*det_size; det_i++)
@@ -216,6 +216,7 @@ void initiate_ED_operators_observables(qmc_lattice_base* LAT_QMC, FILE* file_log
 
     wick_theorem_decomposition_eq_time(file_log, LAT_QMC->flag_spin_symmetry);
     wick_theorem_decomposition_time_displaced(file_log, LAT_QMC->flag_spin_symmetry);
+    
 }
 
 void kill_ED_operators_observables()
@@ -247,6 +248,24 @@ general_operator a_plus(int dir1, int dir2, int sublat, bool spin)
 general_operator a_minus(int dir1, int dir2, int sublat, bool spin)
 {
     return ~a_plus(dir1, dir2, sublat,  spin);
+}
+
+
+general_operator a_plus_K(int Kdir1, int Kdir2, int sublat, bool spin)
+{
+    complex pi_exp(0.0,-2.0*my_pi);	
+    general_operator a_K;
+    for(int dir1=0; dir1<ED_operators_observables.Plat->N1; dir1++)
+    for(int dir2=0; dir2<ED_operators_observables.Plat->N2; dir2++)
+	{
+		complex exponent_factor=exp(pi_exp*( (double)Kdir1*(double)dir1/(double)(ED_operators_observables.Plat->N1) +  (double)Kdir2*(double)dir2/(double)(ED_operators_observables.Plat->N2)  ));
+        a_K=a_K + exponent_factor * a_plus(dir1, dir2, sublat, spin);
+    }
+    return a_K/sqrt((double)(ED_operators_observables.Plat->N1*ED_operators_observables.Plat->N2));
+}
+general_operator a_minus_K(int Kdir1, int Kdir2, int sublat, bool spin)
+{
+     return ~a_plus_K(Kdir1, Kdir2, sublat,  spin);
 }
 
 unsigned long int full_orbital_index(operator_create_annihilate* p_a)
@@ -324,7 +343,7 @@ void wick_theorem_decomposition_time_displaced(FILE* file_log, spin_structure fl
         ED_operators_observables.ED_correlators_wick_direct_order[count_correlators].format(&(ED_operators_observables.ED_eq_time_observables[ED_operators_observables.op_index1[count_correlators]]),
                  &(ED_operators_observables.ED_eq_time_observables[ED_operators_observables.op_index2[count_correlators]]));
     
-         fprintf(file_log, "\nCorrelator %d Wick decomposition (direct order) finished\n", count_correlators);fflush(file_log);
+         fprintf(file_log, "\nCorrelator %d Wick decomposition (direct order) finished with %ld terms\n", count_correlators,ED_operators_observables.ED_correlators_wick_direct_order[count_correlators].N_terms );fflush(file_log);
 
          if(_QMC_ED_obs_file_output)
          {
@@ -346,7 +365,7 @@ void wick_theorem_decomposition_time_displaced(FILE* file_log, spin_structure fl
         {
             ED_operators_observables.ED_correlators_wick_inverse_order[count_correlators]=ED_operators_observables.ED_correlators_wick_direct_order[count_correlators];
         }
-         fprintf(file_log, "\nCorrelator %d Wick decomposition (inverse order) finished\n", count_correlators);fflush(file_log);
+         fprintf(file_log, "\nCorrelator %d Wick decomposition (inverse order) finished with %ld terms \n", count_correlators, ED_operators_observables.ED_correlators_wick_inverse_order[count_correlators].N_terms);fflush(file_log);
 
          if(_QMC_ED_obs_file_output)
          {

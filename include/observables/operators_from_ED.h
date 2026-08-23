@@ -5,6 +5,7 @@
 #include "lattice.h"
 #include "QMC/qmc_lattice.h"
 #include "exact_diagonalization/general_operator.h"
+#include <cstdint>
 
 
 //object to keep information about a single term in Wick theorem expansion for given time-displaced correlator or equal-time observable
@@ -17,7 +18,7 @@ private:
     //bool* time_index2;//true if smaller one, false if larger one - time associated with column index
 
     bool* time_indexes; //true if smaller one, false if larger one - first det_size times associated with row index, second bunch associated with column index
-    int* GF_indexes;//first det_size indexes - changes from row to row, second bunch. - changes from column to column
+    uint16_t* GF_indexes;//first det_size indexes - changes from row to row, second bunch. - changes from column to column
     complex_template<float> constant_factor;//coefficient in front of determinant
 public: 
     int det_size;
@@ -145,7 +146,7 @@ struct operators_from_ED_info
 {
     general_lattice* Plat;
     int N_eq_time_operators;
-    general_operator* ED_eq_time_observables;
+    general_operator* ED_eq_time_observables; 
     Wick_decomposition<Wick_term>* ED_eq_time_observables_wick;
     const char** ED_operators_captions; //captions used for the output of operators
 
@@ -169,6 +170,10 @@ void wick_theorem_decomposition_time_displaced(FILE* file_log, spin_structure fl
 
 general_operator a_plus(int dir1, int dir2, int sublat, bool spin);//creation-annihilation operators for unit cell, sublttice and spin
 general_operator a_minus(int dir1, int dir2, int sublat, bool spin);
+
+general_operator a_plus_K(int Kdir1, int Kdir2, int sublat, bool spin);//creation-annihilation operators for point in momentum space, sublttice and spin
+general_operator a_minus_K(int Kdir1, int Kdir2, int sublat, bool spin);
+
 //and inverse transformation
 unsigned long int full_orbital_index(operator_create_annihilate* p_a);
 
