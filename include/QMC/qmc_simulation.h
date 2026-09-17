@@ -107,13 +107,7 @@ double STlocal_sweep(STlocal_update_type* types_of_updates, complex_square_dense
 int compute_time_displaced_GF(complex_square_dense_matrix_float**propagators_time_displaced, int time0, bool flag_inverse);
 //flag_inverse==true means inverted Euclidean delta_time in time displaced propagator
 
-int output_text(int count_bins);//output of processed data in text files
-
 void set_output_properties( qmc_output_setup* current_output_setup_in=NULL);
-
-#ifdef   __HDF5_USAGE
-int output_hdf5(int bin_number);//output of processed data in text files
-#endif
 
 //data structure for the stabilization
 //TODO standardize an interface to stablization, so that qmc_simulation can be a template for different stabilization types

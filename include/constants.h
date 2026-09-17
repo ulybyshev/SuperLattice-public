@@ -69,6 +69,14 @@ extern bool _ED_only_1_el;
 extern bool _flag_only_spectrum;
 extern bool _dispersion_output;
 extern int _dispersion_resolution;
+extern double _dispersion_b1_offset;
+extern double _dispersion_b2_offset;
+extern bool _compute_berry_phase;
+extern bool _compute_berry_number;
+extern char _berry_number_file[1024];
+extern double _berry_contour_center_b1_share;
+extern double _berry_contour_center_b2_share;
+extern double _berry_contour_radius;
 
 extern double _alpha_table;
 extern double _alpha_ED;

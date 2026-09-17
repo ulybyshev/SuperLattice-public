@@ -4,13 +4,17 @@ import multiprocessing
 from ana_tools import show_progress_bar
 
 
-def read_files_parallel(files,  n_cores, line_count=None, equal_time=False):
+def read_files_parallel(files,  n_cores, line_count=None, equal_time=0):
     if line_count==None and equal_time==False:
         raise ValueError("Parameter 'line_count' cannot be empty for time_displaced observables.")
     number_of_files = len(files)
     all_data = []
     all_signs = []
-    if not equal_time:
+    # ============================================================
+    # TIME-DISPLACED OBSERVABLES
+    # equal_time == 0
+    # ============================================================
+    if equal_time == 0:
         work_items = zip(files, repeat(line_count))
         idx_list = None
         data_idx = None
@@ -31,8 +35,12 @@ def read_files_parallel(files,  n_cores, line_count=None, equal_time=False):
             if not all_signs:
                 raise ValueError("No valid time-displaced files parsed.")
             return all_signs, idx_list, all_data, data_idx
-    
-    elif equal_time:
+
+    # ============================================================
+    # EQUAL-TIME OBSERVABLES
+    # equal_time == 1
+    # ============================================================
+    elif equal_time == 1:
         work_items = files
         all_k_indices = []
         with multiprocessing.Pool(processes=n_cores) as pool:
@@ -52,8 +60,31 @@ def read_files_parallel(files,  n_cores, line_count=None, equal_time=False):
                 show_progress_bar(count, number_of_files, prefix='Reading Files')
         return all_signs, all_k_indices, all_data, None
     
+    # ============================================================
+    # PARTICLE NUMBERS
+    # equal_time == -1
+    # ============================================================
+    elif equal_time == -1:
+        work_items = files
+        all_sublat_spin = []
+        with multiprocessing.Pool(processes=n_cores) as pool:
+            count = 0
+            for result in pool.imap(read_bin_part_number, work_items):
+
+                if result is None:
+                    continue # Skip files that failed to parse
+
+                sign_val, data, sublat_spin = result
+                
+                all_signs.append(sign_val)
+                all_data.append(data)
+                all_sublat_spin.append(sublat_spin)
+                
+                count += 1
+                show_progress_bar(count, number_of_files, prefix='Reading Files')
+        return all_signs, all_sublat_spin, all_data, None
     else:
-        raise Exception("Critical error occured.")
+        raise Exception("Invalid value for equal_time parameter")
 
 def read_bin_td(file_info):
     """
@@ -241,3 +272,100 @@ def read_bin_eq(file_path):
         return None
     
     return sign_val, data, k_indices
+
+def read_bin_part_number(file_path):
+    """
+    Read signs and data from a QMC bin part_numbers file.
+    
+
+
+    Parameters
+    ----------
+    file_path : str
+        Path to the QMC bin part_numbers file.
+
+    Returns
+    -------
+    tuple or None
+        If successful, returns (sign_val, data, sublat_spin):
+        - sign_val (complex): The sign value.
+        - data (list of complex): List of data values for each k.
+        - sublat_spin (list of tuples): List of (sublat, spin) for each data point, which separate data point (-1, -1) correponding to total_particle_number
+        Returns None if parsing fails.
+    """
+    with open(file_path, "r") as f:
+        lines = f.readlines()
+    
+    # Find av_sign_eq_time
+    sign_start = None
+    for i, line in enumerate(lines):
+        if "av_sign_eq_time:" in line:
+            sign_start = i
+            break
+    if sign_start is None:
+        print(f"No av_sign_eq_time found in {file_path}")
+        return None
+    
+    # Parse sign: RE real imag, IM real imag
+    try:
+        re_line = lines[sign_start + 1].strip()
+        im_line = lines[sign_start + 2].strip()
+        re_parts = re_line.split()
+        im_parts = im_line.split()
+        sign_val = complex(float(re_parts[1]), float(im_parts[1]))  # Assuming IM is imag part
+    except (IndexError, ValueError) as e:
+        print(f"Error parsing sign in {file_path}: {e}")
+        return None
+    
+    # Find Particle numbers
+    data_start = None
+    for i, line in enumerate(lines):
+        if "Particle numbers:" in line:
+            data_start = i + 2
+            break
+    if data_start is None:
+        print(f"No particle numbers found in {file_path}")
+        return None
+    
+    # Parse data lines: k1 k2 real err_real imag err_imag
+    data_lines = lines[data_start:]
+    data = []
+    sublat_spin = []
+    for line in data_lines:
+        parts = line.strip().split()
+        if len(parts) >= 6:
+            try:
+                sublat = int(parts[0])
+                spin = int(parts[1])
+                real = float(parts[2])
+                err_real = float(parts[3])
+                imag = float(parts[4])
+                err_imag = float(parts[5])
+                data_val = complex(real, imag)
+                data.append(data_val)
+                sublat_spin.append((sublat, spin))
+            except ValueError as e:
+                print(f"Error parsing data line in {file_path}: {line.strip()} - {e}")
+                return None
+        elif parts[0] == "total_particle_number:" and len(parts) == 5:
+            try:
+                real = float(parts[1])
+                err_real = float(parts[2])
+                imag = float(parts[3])
+                err_imag = float(parts[4])
+                data_val = complex(real, imag)
+                data.append(data_val) 
+                # Special index identifying total particle number 
+                sublat_spin.append((-1, -1)) 
+            except ValueError as e: 
+                print(f"Error parsing data line in {file_path}: {line.strip()} - {e}")
+                return None
+        else:
+            print("Unrecognised error while parsing particle number file")
+            return None
+
+    if not data:
+        print(f"No data parsed in {file_path}")
+        return None
+    
+    return sign_val, data, sublat_spin

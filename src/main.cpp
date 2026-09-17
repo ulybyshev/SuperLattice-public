@@ -149,6 +149,20 @@ int main(int argc, char ** argv)
 			S1.dispersion_output (dispersion_low_res, S1.N1,S1.N2);
 			fclose(dispersion_low_res);
 	}
+	if(_compute_berry_phase)
+	{
+		FILE* berry_phase_res=fopen_my("berry_phase_res.txt", "w");
+		if(_compute_berry_number)
+		{
+			fprintf(general_log, "Computation of Berry winding number with the following sublattice structure:\n");fflush(general_log);
+			FILE* file_in_berry_sublats=fopen(_berry_number_file, "r");
+			S1.berry_winding_number_structure=new sublattice_structure(file_in_berry_sublats);
+			S1.berry_winding_number_structure->print(general_log);
+			fclose(file_in_berry_sublats);
+		}
+		S1.berry_phase (_berry_contour_center_b1_share, _berry_contour_center_b2_share, _berry_contour_radius, berry_phase_res);
+		fclose(berry_phase_res);
+	}
 
 	initiate_k_values_storage( &S1);
 	print_k_values_storage(general_log);
@@ -399,9 +413,8 @@ int main(int argc, char ** argv)
 			QMC_bin.one_bin();
 			//output average (errors must be zero)
 			{
-				char filename[1024];
-				sprintf(filename, "effective_TB_results");		
-				QMC_bin.LAT_OBS_current->data_processing_output(filename, false);
+				qmc_output_setup TB_output_setup("effective_TB_results", "X", "X", "X", false,  false, output_regime::full, QMC_bin.LAT_OBS_current);	
+				QMC_bin.LAT_OBS_current->data_processing_output(false, &TB_output_setup);
 			}
 		}
 		else
@@ -410,7 +423,10 @@ int main(int argc, char ** argv)
 			qmc_observables QMC_bindata(LAT_QMC);
 			qmc_observables QMC_bindata_signless(LAT_QMC);//in case if signless processing is needed
 
-			qmc_output_setup bin_output_setup("qmc_bin_averages", "qmc_bin_plus_averages", "qmc_bin_minus_averages", "qmc_bin_signless_averages", _HDF5_output, true, output_regime::full, &QMC_bindata);
+			qmc_output_setup bin_output_setup("qmc_bin_averages", "qmc_bin_plus_averages", "qmc_bin_minus_averages", "qmc_bin_signless_averages", _HDF5_output,  true, output_regime::full, &QMC_bindata);
+			qmc_output_setup cumulative_output_setup("qmc_cumulative_averages", "Y", "Y", "qmc_cumulative_signless_averages", false, false, output_regime::full, &QMC_bindata);
+			qmc_output_setup final_output_setup("QMC_data_output", "Z", "Z", "QMC_data_signless_output", false, false, output_regime::full, &QMC_bindata);
+
 
 			if(!_QMC_import_configurations)
 			{
@@ -474,13 +490,13 @@ int main(int argc, char ** argv)
 				//output of running average
 				if(count_bins>0)
 				{
-					QMC_bindata.data_processing_output("qmc_cumulative_averages", true);
+					QMC_bindata.data_processing_output(true,&cumulative_output_setup);
 					if(_QMC_no_sign)
 					{
-						QMC_bindata_signless.data_processing_output("qmc_cumulative_signless_averages", true, sign_processing::signless);
+						QMC_bindata_signless.data_processing_output(true, &cumulative_output_setup, sign_processing::signless);
 					}
 				}
-				
+				bin_output_setup.flush();
 			}
 			fprintf(general_log, "QMC finished\n");
 			print_elapsed_time(general_log);fflush(general_log);
@@ -488,10 +504,10 @@ int main(int argc, char ** argv)
 			if(_QMC_import_configurations)
 				fclose(import_configurations);
 
-			QMC_bindata.data_processing_output("QMC_data_output", true);
+			QMC_bindata.data_processing_output(true, &final_output_setup);
 			if(_QMC_no_sign)
 			{
-				QMC_bindata_signless.data_processing_output("QMC_data_signless_output", true, sign_processing::signless);
+				QMC_bindata_signless.data_processing_output(true,&final_output_setup, sign_processing::signless);
 			}
 		}
 

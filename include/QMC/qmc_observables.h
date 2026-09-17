@@ -95,7 +95,7 @@ public:
 	//index (includes momentum) is defined by the following function:
 	long int index_formfactor(int momentum_index);
 	int compute_formfactor(int formfactor_count, complex_square_dense_matrix** equal_time_GF, complex current_sign);
-	regular_2el_operator** eq_time_op_list; //first index is correlator index,
+	regular_2el_operator*** eq_time_op_list; //first index is correlator index,
 //for speedup: spatial correlations first
 
     //cumulative averages for spatial correlators[corr_index][T][X][Y] - only used before rebonning
@@ -208,10 +208,9 @@ public:
 	int rebinning(qmc_observables* bindata, sign_processing flag_sign_choice=sign_processing::full);
 //flag_final_processing ==true - if it is final processing for cumulative average - errors are computed through the fluctuations of averages over bins, not through takin into account the erro fo sign explicitly. 
 //otherwise - normal computation of errors
-	void data_processing_output(char* filename_template, bool flag_final_processing,  sign_processing flag_sign_choice=sign_processing::full);
-#ifdef   __HDF5_USAGE
-	void data_processing_output_hdf5(H5::H5File* file_output,std::vector<H5::Group>* groups_output, bool flag_final_processing,  sign_processing flag_sign_choice=sign_processing::full);
-#endif
+    void data_processing_output(bool flag_final_processing, qmc_output_setup* hdf5_setup,  sign_processing flag_sign_choice=sign_processing::full);
+//#endif
+
 
 	//output of histograms for observables equal_or_displaced=true measn that those are equal time observables (different source of sign for the histogram)
 	void histogram_output(std::vector<complex_template<float>>* array_observables, int number_observables, char* filename_template, bool equal_or_displaced);

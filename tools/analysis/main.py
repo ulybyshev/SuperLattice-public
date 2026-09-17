@@ -7,7 +7,7 @@ from ana_tools import find_sim_run_dir, detect_patterns, get_num_lines, find_gen
 from read_in import  read_files_parallel
 from stat_mod import jackknife_reweighting, jackknife_resampling, jackknife_covariance, jackknife_covariance_block_provider, rebin_data, rebin_data_eq_time, ana_bootstraped
 
-from save import save_results, save_results_eq_time
+from save import save_results, save_results_eq_time, save_results_eq_time, save_results_part_numbers
 from args_parser import parse_args_error_wrapped, get_nt_from_general_log, get_beta_from_general_log
 from check_sims import check_sims
 
@@ -105,7 +105,7 @@ def main_time_displaced(config, files, save_path, n_tau, beta, n_boot_for_observ
     except IndexError:
         sys.exit("Could not read first file to determine line count.")
 
-    all_signs, idx_list, all_data, data_idx = read_files_parallel(files, n_cores, line_count=line_count)
+    all_signs, idx_list, all_data, data_idx = read_files_parallel(files, n_cores, line_count=line_count, equal_time=0)
     print("Rebin_size",rebin_size)
     all_signs, all_data = rebin_data(all_signs, all_data, rebin_size)
 
@@ -170,7 +170,7 @@ def main_eq_time(config, files, save_path):
     n_cores = config.n_cores
     rebin_size = config.rebin_size
     reanalyze = config.reanalyze
-    all_signs, all_k_indices, all_data, _ = read_files_parallel(files, n_cores, equal_time=True)
+    all_signs, all_k_indices, all_data, _ = read_files_parallel(files, n_cores, equal_time=1)
     
     if not all_k_indices:
         sys.exit("No valid files found for eq_time analysis.")
@@ -196,6 +196,50 @@ def main_eq_time(config, files, save_path):
     sign_err = sign_err_real + 1j * sign_err_imag
     
     save_results_eq_time(
+        save_path,
+        data_idx,
+        theta_unbiased_real,
+        theta_unbiased_imag,
+        sigma_real,
+        sigma_imag,
+        cov_real,
+        cov_imag,
+        sign,
+        sign_err,
+        reanalyze,
+    )
+
+
+def main_part_numbers(config, files, save_path):
+    n_cores = config.n_cores
+    rebin_size = config.rebin_size
+    reanalyze = config.reanalyze
+    all_signs, all_sublat_spin, all_data, _ = read_files_parallel(files, n_cores, equal_time=-1)
+    
+    if not all_sublat_spin:
+        sys.exit("No valid files found for eq_time analysis.")
+    
+    # Assume all files have the same sublat_spin
+    data_idx = all_sublat_spin[0]
+    num_k = len(data_idx)
+    
+    # Convert to arrays
+    all_data = np.array(all_data)  # shape (num_files, num_k)
+    all_signs = np.array(all_signs)  # shape (num_files,)
+    # Rebin
+    all_signs, all_data = rebin_data_eq_time(all_signs, all_data, rebin_size)
+
+    
+    # Jackknife resampling for eq_time.
+    theta_unbiased_real, theta_unbiased_imag, sigma_real, sigma_imag = jackknife_reweighting(all_data,all_signs)
+    cov_real, cov_imag = jackknife_covariance(all_data, all_signs)
+    
+    # For signs
+    sign_real, sign_imag, sign_err_real, sign_err_imag = jackknife_resampling(all_signs)
+    sign = sign_real + 1j * sign_imag
+    sign_err = sign_err_real + 1j * sign_err_imag
+    
+    save_results_part_numbers(
         save_path,
         data_idx,
         theta_unbiased_real,
@@ -302,6 +346,8 @@ if __name__ == '__main__':
                 files = _sorted_files(list(base_dir.glob(pattern)))
                 if "eq_time" in pattern:
                     main_eq_time(config, files, save_path)
+                elif "part_numbers" in pattern:
+                    main_part_numbers(config, files, save_path)
                 else:
                     n_boot_for_observable = bootstrap_plan.get(obs_name)
                     main_time_displaced(config, files, save_path, n_tau, beta, n_boot_for_observable=n_boot_for_observable)

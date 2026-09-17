@@ -17,14 +17,35 @@ void initiate_k_values_storage(general_lattice* Plat)
     {//reading from file
         FILE* f_in=fopen(_observables_k_values_file, "r");
         fscanf(f_in, "%d", &( global_k_values_storage.N_k));
-        
+        int global_count=0;
         global_k_values_storage.k1=new int [global_k_values_storage.N_k];
         global_k_values_storage.k2=new int [global_k_values_storage.N_k];
         for(int count_k=0; count_k<global_k_values_storage.N_k; count_k++)
         {
-            fscanf(f_in, "%d%d", &(global_k_values_storage.k1[count_k]), &(global_k_values_storage.k2[count_k]));
+            int k1_current, k2_current;
+            fscanf(f_in, "%d%d", &k1_current, &k2_current);
+             //check for repeated values:
+             bool flag_repetition=false;
+             for(int count_k_repeated=0; count_k_repeated<count_k; count_k_repeated++)
+             {
+                if(global_k_values_storage.k1[count_k_repeated]==k1_current &&  global_k_values_storage.k2[count_k_repeated]==k2_current)
+                {
+                    flag_repetition=true;
+                    break;
+                }
+             }
+             if(flag_repetition)
+             {
+                ;
+             }
+             else
+             {
+                global_k_values_storage.k1[global_count]=k1_current; global_k_values_storage.k2[global_count]=k2_current; 
+                global_count++;
+             }
         }
         fclose(f_in);
+        global_k_values_storage.N_k=global_count;
     }
     else
     {//all values
@@ -209,8 +230,23 @@ int initiate_eq_time_operators_observables(eq_time_operators_observables_info* c
             operators_file=fopen(_QMC_eq_corr_file, "r");
         else
             operators_file=fopen(_TB_eq_corr_file, "r");
-       collection_operators->N_regular = initiate_regular_2el_operators (Plat, &(collection_operators->reg_time_obs_op_list), operators_file);    
-        fprintf(qmc_obs_op_log, "N_reg_op=%d\n", collection_operators->N_regular);fflush(qmc_obs_op_log);
+
+        fscanf(operators_file, "%d", &(collection_operators->N_correlators));
+        collection_operators->corr_reg_op1_list=new int [collection_operators->N_correlators];
+        collection_operators->corr_reg_op2_list=new int [collection_operators->N_correlators];
+        for(int count_corr=0; count_corr<collection_operators->N_correlators; count_corr++)
+        {
+            int buffer;
+             fscanf(operators_file, "%d%d%d", &buffer, &(collection_operators->corr_reg_op1_list[count_corr]), &(collection_operators->corr_reg_op2_list[count_corr]));
+        }
+        collection_operators->N_regular = initiate_regular_2el_operators (Plat, &(collection_operators->reg_time_obs_op_list), operators_file);    
+        fprintf(qmc_obs_op_log, "N_correlators=%d N_reg_op=%d\n",  collection_operators->N_correlators ,collection_operators->N_regular);fflush(qmc_obs_op_log);
+         fprintf(qmc_obs_op_log, "Op_index1 Op_index2\n");
+        for(int count_corr=0; count_corr<collection_operators->N_correlators; count_corr++)
+        {
+             fprintf(qmc_obs_op_log, "%d %d\n", collection_operators->corr_reg_op1_list, collection_operators->corr_reg_op2_list);
+        }
+        fflush(qmc_obs_op_log);
         for(int count_op=0; count_op< collection_operators->N_regular; count_op++)
         {
             collection_operators->reg_time_obs_op_list[count_op].print_operator(Plat, qmc_obs_op_log);
@@ -220,6 +256,9 @@ int initiate_eq_time_operators_observables(eq_time_operators_observables_info* c
     }
     else
     {
+       collection_operators->N_correlators=0;
+       collection_operators->corr_reg_op1_list=NULL;
+       collection_operators->corr_reg_op2_list=NULL;
        collection_operators->N_regular = initiate_regular_2el_operators (Plat, &(collection_operators->reg_time_obs_op_list), NULL);    
     }
     fclose(qmc_obs_op_log);
@@ -354,7 +393,12 @@ void kill_operators_observables(operators_observables_info* collection_operators
 
 void kill_eq_time_operators_observables(eq_time_operators_observables_info* collection_operators)
 {
-        kill_regular_2el_operators(collection_operators->reg_time_obs_op_list);
+    if(collection_operators->corr_reg_op1_list!=NULL)
+        delete[] collection_operators->corr_reg_op1_list;
+    if(collection_operators->corr_reg_op2_list!=NULL)
+        delete[] collection_operators->corr_reg_op2_list;
+
+    kill_regular_2el_operators(collection_operators->reg_time_obs_op_list);
 }
 
 

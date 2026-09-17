@@ -3,6 +3,8 @@
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{listings}
 \usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
 
 \lstset{ %
   language=C++,
@@ -561,50 +563,19 @@ Value(s) & Description \\
 \end{table}
 
 
-
-\begin{table}[h]
-\centering
-\begin{tabular}{@{}p{0.35\linewidth}p{0.6\linewidth}@{}}
-\hline
-Value(s) & Description \\
-\hline
-\hline
-2 & Number of correlators computed in QMC run  \\
-\hline
-\hline
-0 & Beginning of the section describing the first operator - flag switching from normal mode (0) to Cooper mode (1)   \\ 
-2 & Number of terms $N_0$ in the operator $\hat O^{(0)}_{\vec X}$ (see eq. \ref{eq:2part_reg_corr_op})  \\ 
-\texttt{0.0 0.0  } & constant shift ($b_0$) in $\hat O^{(0)}_{\vec X}$ operator \\ 
-\texttt{0  0 0     0   0    0 0    0  0   1.0 0.0 } &  description of the first term in the sum inside the $\hat O^{(0)}_{\vec X}$ operator, see eq. \ref{eq:O_reg_corr_order}  \\ 
-\texttt{1  0 0     0   1    0 0    0  1   1.0 0.0 } & description of the second term in the sum inside the $\hat O^{(0)}_{\vec X}$ operator \\
-\hline
-\hline
-0 & Beginning of the section describing the second operator $\hat O^{(1)}_{\vec X}$ . Everything is analogous to the first operator \\ 
-2 &  \\ 
-\texttt{1.0 0.0  } & \\ 
-\texttt{0  1 0     1   0    1 0    1  0   -1.0 0.0 } & \\
-\texttt{1  1 0     1   1    1 0    1  1   -1.0 0.0  } & \\
-\hline
-\hline
-\end{tabular}
-\caption{ File describing spatial two-fermionic correlators. Gives the number of correlators, and the description of each operator participating in these correlators.  }
-\label{tb:2part_space_corr}
-\end{table}
-
-
 \newpage 
 
 \subsection{Two-particle spatial correlation functions}
 \label{subsec:2part_space}
 These spatial correlators are computed in momentum space assuming translational symmetry: 
 \begin{equation}
-C^{(i)}_{R}(\vec k)=\frac {1}{N_{cells}}\langle \sum_{\vec X, \vec Y} e^{-i \vec k (\vec X - \vec Y)} \hat O^{(i)}_{\vec X} \hat {O^{(i)}}^\dag_{\vec Y} \rangle,
+C^{(i_1,i_2)}_{R}(\vec k)=\frac {1}{N_{cells}}\langle \sum_{\vec X, \vec Y} e^{-i \vec k (\vec X - \vec Y)} \hat O^{(i_1)}_{\vec X} \hat {O^{(i_2)}}^\dag_{\vec Y} \rangle,
 \label{eq:2part_space_corr}
 \end{equation}
 where operators are defined using expressions \ref{eq:2part_reg_corr_op} and \ref{eq:2part_reg_corr_opC} for \textit{normal} and \textit{Cooper} mode correspondingly. 
 
 
-Calculation of these correlators is triggered by  \texttt{-QMC\_eq\_corr} command line option. File format for the description of these correlators is analogous to the one used for  regular two-particle correlators and shown in the table  \ref{tb:2part_space_corr}. 
+Calculation of these correlators is triggered by  \texttt{-QMC\_eq\_corr} command line option. File format for the description of these correlators is exactly the same as the one used for  regular two-particle correlators and is shown in the table  \ref{tb:2part_reg_corr}. 
 
 
 
@@ -722,10 +693,17 @@ In general, one should provide at least \texttt{-logs}   \texttt{-geometry}  and
 \textbf{IMPORTANT NOTE:} For better performance, number of Euclidean time slices should be ideally equal to $N_t=p 2^k$, where $k$ is as large as possible. Optimal performance is reached when $N_t=2^k$. 
 
 
-\subsection{Postprocessing: statistical averaging}
+\subsection{Output data format and postprocessing}
 
-As a result of QMC calculations, the program generates files containing the average values of observables for each bin. These are the \texttt{qmc\_bin\_averagesX...} files, where $X$ denotes the bin index. The 0th bin is always reserved for thermalization. The \texttt{qmc\_cumulative\_averagesX...} files contain cumulative averages over the first $X$ bins. Averages for each observable are stored in separate files. Names of files for different classes of observables are listed in Table~\ref{tb:filenames_obs}.
 
+Two main regimes of output are used: text files and hdf5 formatted file, which stores all information about observables and initial setup. 
+
+
+\subsubsection{Text files format}
+
+As a result of QMC calculations, the program generates files containing the average values of observables for each bin. 
+These are the \texttt{qmc\_bin\_averagesX...} files, where $X$ denotes the bin index. The 0th bin is always reserved for thermalization. 
+The \texttt{qmc\_cumulative\_averagesX...} files contain cumulative averages over the first $X$ bins. Averages for each observable are stored in separate files. Names of files for different classes of observables are listed in Table~\ref{tb:filenames_obs}.
 
 
 \begin{table}[h]
@@ -750,6 +728,166 @@ Filename & Type of observable \\
 \label{tb:filenames_obs}
 \end{table}
 
+\subsubsection{Hdf5 file format}
+
+The file contains a \texttt{general\_info} group and one group for each observable type.
+Each observable group contains a \texttt{description} group, which
+describes the physical dimensions of the observable, and a \texttt{data}
+group containing the data for individual QMC bins.
+
+The dimensions stored in \texttt{description/dimension\_sizes} do
+\emph{not} include the final statistical dimension of length 4 used by
+the data datasets.
+
+\textbf{General information group}
+
+The group
+\begin{verbatim}
+/general_info/
+\end{verbatim}
+contains scalar metadata datasets, including
+\texttt{inverse\_temperature}, \texttt{euclidean\_time\_Nt},
+\texttt{QMC\_Nsweeps}, and the variable-length string datasets
+\texttt{geometry}, \texttt{hoppings}, and \texttt{potentialsD}.
+
+\textbf{Observable groups}
+
+The observable groups are
+\begin{verbatim}
+particle_numbers
+SP_GF
+regular_tau_corr0
+....
+regular_tau_corrX
+...
+irregular_tau_corr0
+...
+irregular_tau_corrX
+...
+spatial_corr0
+...
+spatial_corrX
+...
+ED_spatial_corr0
+ED_tau_corr0
+...
+ED_tau_corrX
+...
+\end{verbatim}
+
+For each observable, the structure is
+\begin{verbatim}
+/<observable>/
+    description/
+        number_of_dimensions
+        dimension_sizes
+        dimension0/{name,values}
+        dimension1/{name,values}
+        ...
+    data/
+        qmc_bin_averages<N>_<observable>
+        qmc_bin_averages<N>_<observable>_sign
+\end{verbatim}
+
+Here $N$ denotes the QMC bin number.
+
+\textbf{Data dimensions}
+
+For the current format, the main data datasets have the following
+dimensions (dimensions with size 2 correspond to spin):
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Observable & Data shape \\
+\midrule
+particle\_numbers & $[2,N_{\rm sublattice},4]$ \\
+SP\_GF & $[N_k,2,N_{\rm sublattice},N_t,4]$ - by default \\
+SP\_GF & $[N_k,2,2,N_{\rm sublattice},N_{\rm sublattice}, N_t,4]$  - if \texttt{-QMC\_corr1\_nondiag} option is present \\
+regular\_tau\_corrX & $[N_k,N_t,4]$ \\
+irregular\_tau\_corrX & $[N_t,4]$ \\
+spatial\_corrX & $[N_k,4]$ \\
+ED\_spatial\_corr0 & $[N_{\rm ED},4]$ \\
+ED\_tau\_corrX & $[N_t,4]$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The corresponding \texttt{dimension\_sizes} dataset contains only the
+physical dimensions.  For example,
+\[
+\texttt{regular\_tau\_corr0/description/dimension\_sizes}
+=
+[N_k,N_t],
+\]
+whereas a data dataset has shape $[N_k,N_t,4]$.
+
+\textbf{Final dimension of length 4}
+
+Every main observable data dataset has a fixed final dimension of
+length 4.  For an observable $O$, the four entries are defined as
+\[
+D[\ldots,0] = \operatorname{Re}\langle O\rangle,
+\qquad
+D[\ldots,1] = \operatorname{Re}(\Delta O),
+\]
+\[
+D[\ldots,2] = \operatorname{Im}\langle O\rangle,
+\qquad
+D[\ldots,3] = \operatorname{Im}(\Delta O).
+\]
+
+Equivalently, the final dimension is ordered as
+\[
+\boxed{
+[\operatorname{average}_{\rm Re},
+ \operatorname{error}_{\rm Re},
+ \operatorname{average}_{\rm Im},
+ \operatorname{error}_{\rm Im}]
+}.
+\]
+
+Thus, for example, a dataset with shape
+$[N_k,N_t,4]$ contains four numbers for every $(k,t)$ point.
+The final dimension is part of the physical data layout and must not be
+confused with the dimensions described by
+\texttt{number\_of\_dimensions} and \texttt{dimension\_sizes}.
+
+\textbf{Sign datasets}
+
+For every main observable dataset there can be a corresponding dataset
+with suffix \texttt{\_sign}.  Its shape is always
+\[
+[4],
+\]
+with the same convention:
+\[
+[\operatorname{average}_{\rm Re},
+ \operatorname{error}_{\rm Re},
+ \operatorname{average}_{\rm Im},
+ \operatorname{error}_{\rm Im}].
+\]
+
+\textbf{Dimension descriptions}
+
+Each physical dimension is represented by a group
+\texttt{dimension$i$} containing:
+\begin{verbatim}
+name
+values
+\end{verbatim}
+where \texttt{name} is a scalar string and \texttt{values} contains the
+coordinate or label values for that dimension.
+
+For example, a regular imaginary-time correlation may have
+\[
+\texttt{dimension\_sizes}=[N_k,N_t],
+\]
+with \texttt{dimension0} describing the $k$ points and
+\texttt{dimension1} describing imaginary time.  The actual data then
+have shape $[N_k,N_t,4]$.
+
+
+\subsubsection{Postprocessing}
 
 Postprocessing includes averaging over bins from all QMC runs and performing analytical continuation for time-displaced observables. The example folder contains script for calling Python analysis routine: it can be launched using command  \texttt{python3 \$SUPERLATTICE\_PATH/tools/analysis/main.py}. The only prerequisite is that the environment variable  \texttt{SUPERLATTICE\_PATH} should be defined by previous call of configure script (\texttt{source configure.sh}, see the \texttt{README} file).  Analysis script automatically recognizes all observables computed in QMC runs and places their averages in corresponding subfolders in \texttt{ANALYSIS} folder. Time-displaced observables are written in files in a format ready for further analytical continuation.  Parameters for the analytical continuation are specified in the corresponding \texttt{parameters\_an\_cont.txt} files placed in \texttt{.SAC\_PARAMS} subfolder in \texttt{ANALYSIS}. Typically, these parameters need adjustments on case-by-case basis depending on the nature and quality of the data.  Meaning of these parameters can be found in section below. After adjustment of the parameter files for each observable, one can run the Python analysis routine with the same command but with additional \texttt{--update\_sac\_params} option to distribute the updated parameter files in subfolders created for each Euclidean time correlator. The Python processing routine also creates launch scripts for the analytical continuation program in each processing folder; however, they do not execute the analytical continuation automatically — this must be done by the user.
 

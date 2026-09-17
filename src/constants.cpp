@@ -55,6 +55,14 @@ bool _ED_only_1_el=true;
 
 bool _dispersion_output=false;
 int _dispersion_resolution=100;
+double _dispersion_b1_offset=0.0;
+double _dispersion_b2_offset=0.0;
+bool _compute_berry_phase=false;
+bool _compute_berry_number=false;
+char _berry_number_file[1024];
+double _berry_contour_center_b1_share=0.0;
+double _berry_contour_center_b2_share=0.0;
+double _berry_contour_radius=1.0;
 
 double _alpha_table=0.0;
 double _alpha_ED=0.0;

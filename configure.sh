@@ -84,9 +84,15 @@ if [ "$INSTALL_BLAS" = "yes" ]; then
     USER_BLAS=""
 fi
 
-# Override USER_BLAS if -l is specified
+
 if [ "$HDF5_COMPILE" = "yes" ]; then
     HDF5_LIB="-lhdf5_serial_cpp -lhdf5_serial"
+    H5CXX_SHOW=$(h5c++ -show)
+
+    HDF5_INCLUDE=$(echo "$H5CXX_SHOW" | grep -oE -- '-I[^ ]+' | tr '\n' ' ')
+
+    echo "HDF5_INCLUDE=$HDF5_INCLUDE"
+    echo "HDF5_LIB=$HDF5_LIB"
 fi
 
 # Persist USER_BLAS if it has changed
@@ -136,6 +142,7 @@ export SUPERLATTICE_GCC
 export SUPERLATTICE_GPP
 export SUPERLATTICE_SYSTEM
 export HDF5_LIB
+export HDF5_INCLUDE
 export HDF5_COMPILE
 
 ####################################

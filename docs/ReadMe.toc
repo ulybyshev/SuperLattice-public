@@ -1,18 +1,21 @@
-\contentsline {section}{\hspace {1.5em}Introduction}{1}{}
+\contentsline {section}{\hspace {1.5em}Introduction}{1}{Doc-Start}%
 \tocdepth@munge 
 \tocdepth@restore 
-\contentsline {section}{\numberline {I}Description of Hamiltonian}{2}{}
-\contentsline {subsection}{\numberline {A}\textbf {General notation.}}{2}{}
-\contentsline {subsection}{\numberline {B}\textbf {Hoppings.}}{2}{}
-\contentsline {subsection}{\numberline {C}\textbf {Interactions.}}{3}{}
-\contentsline {subsection}{\numberline {D}\textbf {Example.}}{5}{}
-\contentsline {section}{\numberline {II}Description of observables}{7}{}
-\contentsline {subsection}{\numberline {A}Single-particle correlation function }{7}{}
-\contentsline {subsection}{\numberline {B}Regular two-particle correlators}{8}{}
-\contentsline {subsection}{\numberline {C}General two-particle correlators}{9}{}
-\contentsline {subsection}{\numberline {D}Two-particle spatial correlation functions}{11}{}
-\contentsline {subsection}{\numberline {E}Observables on the basis of operator expressions}{11}{}
-\contentsline {section}{\numberline {III}Launching the code in QMC regime}{13}{}
-\contentsline {subsection}{\numberline {A}Launching QMC}{13}{}
-\contentsline {subsection}{\numberline {B}Postprocessing: statistical averaging}{13}{}
-\contentsline {subsection}{\numberline {C}Postprocessing: analytical continuation}{14}{}
+\contentsline {section}{\numberline {I}Description of Hamiltonian}{2}{section.1}%
+\contentsline {subsection}{\numberline {A}\textbf {General notation.}}{2}{subsection.1.1}%
+\contentsline {subsection}{\numberline {B}\textbf {Hoppings.}}{2}{subsection.1.2}%
+\contentsline {subsection}{\numberline {C}\textbf {Interactions.}}{3}{subsection.1.3}%
+\contentsline {subsection}{\numberline {D}\textbf {Example.}}{5}{subsection.1.4}%
+\contentsline {section}{\numberline {II}Description of observables}{7}{section.2}%
+\contentsline {subsection}{\numberline {A}Single-particle correlation function }{7}{subsection.2.1}%
+\contentsline {subsection}{\numberline {B}Regular two-particle correlators}{8}{subsection.2.2}%
+\contentsline {subsection}{\numberline {C}General two-particle correlators}{9}{subsection.2.3}%
+\contentsline {subsection}{\numberline {D}Two-particle spatial correlation functions}{11}{subsection.2.4}%
+\contentsline {subsection}{\numberline {E}Observables on the basis of operator expressions}{11}{subsection.2.5}%
+\contentsline {section}{\numberline {III}Launching the code in QMC regime}{13}{section.3}%
+\contentsline {subsection}{\numberline {A}Launching QMC}{13}{subsection.3.1}%
+\contentsline {subsection}{\numberline {B}Output data format and postprocessing}{13}{subsection.3.2}%
+\contentsline {subsubsection}{\numberline {1}Text files format}{13}{subsubsection.3.2.1}%
+\contentsline {subsubsection}{\numberline {2}Hdf5 file format}{14}{subsubsection.3.2.2}%
+\contentsline {subsubsection}{\numberline {3}Postprocessing}{16}{subsubsection.3.2.3}%
+\contentsline {subsection}{\numberline {C}Postprocessing: analytical continuation}{16}{subsection.3.3}%

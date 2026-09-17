@@ -141,27 +141,13 @@ inline T real(const complex_template<T>& A)
   return A.re;
 }
 
-template <typename T>
+template <typename T>//result is between -pi and pi
 inline T phase (const complex_template<T>& A)
 {
     T result=0.0;
-    if(A.re>0)
-    {
-    	result=atan(A.im/A.re);
-    }
-    else
-    {
-	if(A.im>0)
-	{
-	    result=4.0*atan(1.0)+atan(A.im/A.re);
-	}
-	else
-	{
-	    result=-4.0*atan(1.0)+atan(A.im/A.re);
-	}
-    }
+	result=atan2(A.im, A.re);
     if(result!=result)
-	result=0.0;
+		result=0.0;
     return result;
 }
 
@@ -173,6 +159,14 @@ inline complex_template<T> sqrt_c (const T& A)
 		else
 			return complex_template<T>(0.0,sqrt(-A));
 }
+
+
+template <typename T>
+inline complex_template<T> log (const complex_template<T>& A)
+{
+	return	complex_template<T>(0.5*log(fabs2(A)), phase(A));
+}
+
 
 
 #endif

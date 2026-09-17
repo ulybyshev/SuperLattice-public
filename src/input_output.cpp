@@ -41,6 +41,13 @@ Eigenvalues and Eigenstates Options:
  -only_spectrum         - no study of effective interactions, only output of spectrum and wavefunctions and computation of observables
  -dispersion            -output of the dispersion relation
  -dispersion_resolution - change the dispersion resolution for the output (100 by default)
+ -dispersion_b1_offset  - offsets for dispersion plot in units of B1 and b2 reciprocal lattice vectors
+ -dispersion_b2_offset
+ -berry_phase            -compute Berry phase for the circle of Radius (provided as parameter)
+ -berry_number           - in addition to Berry phase from eigenvector, also compute winding number using the file with sublattice structure for Hamiltonian (see lattice.h for filestructure)
+ -berry_center_b1        -center of contour to get Berry phase in shares of b1 and b2 reciiprocal lattice vectors
+ -berry_center_b2
+
 
  Exact·Diagonalization·(ED)·Options:
  -ED			        -computes energy levels making exact diagonalization for effective Hamiltonian including inter-band and intra-band terms (at given alpha). Doesn't work if optimization is turned on
@@ -147,6 +154,7 @@ bool option_exists (char** start, char** stop, const std::string& option)
     return std::find(start, stop, option)!=stop;
 }
 
+/*
 char* option_parameter (char** start, char** stop, const std::string& option)
 {
     char ** parameter = std::find(start, stop, option);
@@ -154,6 +162,72 @@ char* option_parameter (char** start, char** stop, const std::string& option)
     return *parameter;
     }
     return NULL;
+}
+    */
+
+char* option_parameter(char** start, char** stop, const std::string& option)
+{
+char** parameter = std::find(start, stop, option);
+
+// Option was not found
+if (parameter == stop)
+    return NULL;
+
+// Move to the argument following the option
+++parameter;
+
+// There is no argument following the option
+if (parameter == stop)
+    return NULL;
+
+char* value = *parameter;
+
+// Try to parse the entire string as a double
+char* endptr = NULL;
+errno = 0;
+
+std::strtod(value, &endptr);
+
+// Accept valid numbers, including negative numbers:
+// -1.0
+// -0.5
+// -2.3e-4
+// +1.2
+//
+// The entire string must be consumed.
+if (endptr != value && *endptr == '\0' && errno != ERANGE)
+    return value;
+
+// If it does not start with '-', it can still be a
+// non-numeric parameter, such as a filename or string.
+if (value[0] != '-')
+    return value;
+
+// Starts with '-' but is not a valid number:
+// treat it as another option.
+return NULL;
+
+}
+
+
+
+
+// Check whether a string is a valid number
+bool is_number(const char* value)
+{
+    if (value == nullptr || *value == '\0')
+        return false;
+
+    char* endptr = nullptr;
+    errno = 0;
+
+    std::strtod(value, &endptr);
+
+    // Valid only if:
+    // 1. At least one character was converted
+    // 2. The entire string was consumed
+    // 3. No range error occurred
+    return endptr != value && *endptr == '\0' && errno != ERANGE;
 }
 
 bool parse_cmd_line(const int& argc, char ** argv)
@@ -428,6 +502,103 @@ if(_executable_QMC_projection)
     else 
     {
         _dispersion_resolution=atoi(option_parameter( argv, argv+argc,"-dispersion_resolution"));
+    }
+    }
+
+    if(option_exists(argv, argv+argc,"-dispersion_b1_offset"))
+    {
+    char *N_string = option_parameter(argv, argv+argc, "-dispersion_b1_offset");
+    if(!N_string) 
+    {
+            printf("Error in reading -dispersion_b1_offset parameter\n");
+            _input_error_code=36;
+            return false;
+    }
+    else 
+    {
+        _dispersion_b1_offset=atof(option_parameter( argv, argv+argc,"-dispersion_b1_offset"));
+    }
+    }
+
+
+    if(option_exists(argv, argv+argc,"-dispersion_b2_offset"))
+    {
+    char *N_string = option_parameter(argv, argv+argc, "-dispersion_b2_offset");
+    if(!N_string) 
+    {
+            printf("Error in reading -dispersion_b2_offset parameter\n");
+            _input_error_code=37;
+            return false;
+    }
+    else 
+    {
+        _dispersion_b2_offset=atof(option_parameter( argv, argv+argc,"-dispersion_b2_offset"));
+    }
+    }
+
+    if(option_exists(argv, argv+argc,"-berry_phase"))
+    {
+    char *N_string = option_parameter(argv, argv+argc, "-berry_phase");
+    if(!N_string) 
+    {
+            printf("Error in reading -berry_phase parameter\n");
+            _input_error_code=37;
+            return false;
+    }
+    else 
+    {
+        _berry_contour_radius=atof(option_parameter( argv, argv+argc,"-berry_phase"));
+        _compute_berry_phase=true;
+    }
+    }
+
+
+
+    if(option_exists(argv, argv+argc,"-berry_number"))
+    {
+    char *N_string = option_parameter(argv, argv+argc, "-berry_number");
+    if(!N_string) 
+    {
+            printf("Error in reading -berry_number parameter\n");
+            _input_error_code=38;
+            return false;
+    }
+    else 
+    {
+        sprintf(_berry_number_file,"%s",option_parameter( argv, argv+argc,"-berry_number"));
+        _compute_berry_number=true;
+    }
+    }
+    
+
+    if(option_exists(argv, argv+argc,"-berry_center_b1"))
+    {
+    char *N_string = option_parameter(argv, argv+argc, "-berry_center_b1");
+    if(!N_string) 
+    {
+            printf("Error in reading -berry_center_b1 parameter\n");
+            _input_error_code=38;
+            return false;
+    }
+    else 
+    {
+        _berry_contour_center_b1_share=atof(option_parameter( argv, argv+argc,"-berry_center_b1"));
+    }
+    }
+
+
+    if(option_exists(argv, argv+argc,"-berry_center_b2"))
+    {
+    char *N_string = option_parameter(argv, argv+argc, "-berry_center_b2");
+    if(!N_string) 
+    {
+            printf("Error in reading -berry_center_b2 parameter\n");
+            _input_error_code=38;
+            return false;
+    }
+    else 
+    {
+        _berry_contour_center_b2_share=atof(option_parameter( argv, argv+argc,"-berry_center_b2"));
     }
     }
 
@@ -1323,6 +1494,12 @@ std::vector<std::string> valid_options = {
 "-no_C_data",
 "-only_spectrum",
 "-dispersion",
+"-dispersion_b1_offset",
+"-dispersion_b2_offset",
+"-berry_phase",
+"-berry_number",
+"-berry_center_b1",
+"-berry_center_b2",
 "-logs",
 "-geometry_input",
 "-hoppings_input",
@@ -1402,7 +1579,14 @@ std::vector<std::string> valid_options = {
 "-AC_verbose"
 };
 
+
 for (int i = 1; i < argc; i++) {
+
+        // Negative numbers are NOT options
+    if (is_number(argv[i])) {
+        continue;
+    }
+
     if (argv[i][0] == '-') {
         // This is an option
         bool found = false;

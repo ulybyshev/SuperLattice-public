@@ -14,6 +14,9 @@ bool option_exists (char** start, char** stop, const std::string& option);
 //returns option parameter (only 1 peremter is assumed)
 char* option_parameter (char** start, char** stop, const std::string& option);
 
+//checks if something starting from "-" is a number
+bool is_number(const char* value);
+
 //parser for the whole command line returns true if there were no critical errors(preventing from further execution), false if there were some critical errors
 bool parse_cmd_line(const int& argc, char ** argv);
 

@@ -99,11 +99,13 @@ def detect_patterns(sim_path, sim_folder_pattern, run_dir=None):
     find_patterns_in = Path(run_dir)
     all_files = list(find_patterns_in.glob("qmc_bin_averages1_*"))
     all_files += list(find_patterns_in.glob("qmc_bin_averages_*"))
+    print("Searching in:", find_patterns_in)
+    print("Files found:", [f.name for f in all_files])
     patterns = []
     for file in all_files:
         filename = file.name
 
-        if "av_sign" in filename or "part_number" in filename or "ED_equal_time" in filename:
+        if "av_sign" in filename or "ED_equal_time" in filename:
             continue
 
         if "averages1_" in filename:
@@ -468,7 +470,7 @@ def plot_sac_and_gf():
     plots_dir = analysis_dir / "plots"
     plots_dir.mkdir(parents=True, exist_ok=True)
 
-    skip_tokens = ("eq_time", "ED_equal_time", "part_number")
+    skip_tokens = ("eq_time", "ED_equal_time")
     spectral_files = [
         "averaged_analytical_cont_spectral_func_peak_2nd_der.txt",
         "averaged_analytical_cont_spectral_func_sigma1_threshold.txt",

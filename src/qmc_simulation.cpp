@@ -833,97 +833,36 @@ void qmc_simulation::set_output_properties( qmc_output_setup* current_output_set
 }
 
 
-int qmc_simulation::output_text(int count_bins)//output of processed data in text files
-{
-	//output of current bin
-				if(current_output_setup->local_output_regime!=output_regime::only_sign_less)
-				{
-					char filename[1024];
-					this->current_output_setup->get_filename(filename, sign_processing::full, count_bins);						
-					this->LAT_OBS_current->data_processing_output(filename, false);					
-				}
-				if(current_output_setup->local_output_regime==output_regime::full)
-				{
-				if(_QMC_plus_minus) //separate ouput of averages over positive and negative sign configurations
-				{
-					{
-						char filename[1024];
-						this->current_output_setup->get_filename(filename, sign_processing::only_positive, count_bins);								
-						this->LAT_OBS_current->data_processing_output(filename, false, sign_processing::only_positive );					
-					}
-					{
-						char filename[1024];
-						this->current_output_setup->get_filename(filename, sign_processing::only_negative, count_bins);						       
-						this->LAT_OBS_current->data_processing_output(filename,false, sign_processing::only_negative);					
-					}
-				}
-				}
-				if(_QMC_no_sign && (current_output_setup->local_output_regime==output_regime::only_sign_less || current_output_setup->local_output_regime==output_regime::full)) //separate output for signless averages 
-				{
-						char filename[1024];
-						this->current_output_setup->get_filename(filename, sign_processing::signless, count_bins);		
-						this->LAT_OBS_current->data_processing_output(filename,false, sign_processing::signless);	
-				}
-	return 1;
-}
-
-
-#ifdef   __HDF5_USAGE
-int qmc_simulation::output_hdf5(int bin_number)
-{
-		//output of current bin
-				if(current_output_setup->local_output_regime!=output_regime::only_sign_less)
-				{				
-					std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
-					if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->full_av_hdf5), this->current_output_setup->full_av_hdf5_groups,  bin_groups, bin_number))
-						return 0;
-					this->LAT_OBS_current->data_processing_output_hdf5( &(this->current_output_setup->full_av_hdf5), bin_groups, false);					
-					delete[] bin_groups;
-				}
-				if(current_output_setup->local_output_regime==output_regime::full)
-				{
-				if(_QMC_plus_minus) //separate ouput of averages over positive and negative sign configurations
-				{
-					{	
-						std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
-						if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->plus_av_hdf5), this->current_output_setup->plus_av_hdf5_groups,  bin_groups, bin_number))
-							return 0;
-						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->plus_av_hdf5), bin_groups, false, sign_processing::only_positive );					
-						delete[] bin_groups;
-					}
-					{	
-						std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
-						if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->minus_av_hdf5), this->current_output_setup->minus_av_hdf5_groups,  bin_groups, bin_number))
-							return 0;
-						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->minus_av_hdf5), bin_groups, false,sign_processing::only_negative);					
-						delete[] bin_groups;
-					}
-				}
-				}
-				if(_QMC_no_sign && (current_output_setup->local_output_regime==output_regime::only_sign_less || current_output_setup->local_output_regime==output_regime::full)) //separate output for signless averages 
-				{	
-						std::vector<H5::Group>* bin_groups=new 	std::vector<H5::Group> [static_cast<size_t>(observables_types::Count)];
-						if(!this->current_output_setup->create_bin_groups( &(this->current_output_setup->signless_av_hdf5), this->current_output_setup->signless_av_hdf5_groups,  bin_groups, bin_number))
-							return 0;
-						this->LAT_OBS_current->data_processing_output_hdf5(&(this->current_output_setup->signless_av_hdf5), bin_groups, false, sign_processing::signless);	
-						delete[] bin_groups;
-				}
-	return 1;
-}
-#endif
-
 int qmc_simulation::output(int count_bins)
 {
 	if(current_output_setup==NULL)
 		return 0;
-#ifdef   __HDF5_USAGE
-	if(current_output_setup->local_hdf5_flag)
-		return output_hdf5(count_bins);
-	else
-		return output_text(count_bins);
-#else
-	return output_text(count_bins);
-#endif
+
+	current_output_setup->internal_bin_count=count_bins;
+
+	if(current_output_setup->local_output_regime!=output_regime::only_sign_less)
+	{					
+		this->LAT_OBS_current->data_processing_output(false,  current_output_setup, sign_processing::full );					
+	}
+	if(current_output_setup->local_output_regime==output_regime::full)
+	{
+		if(_QMC_plus_minus) //separate ouput of averages over positive and negative sign configurations
+		{		
+			{							
+				this->LAT_OBS_current->data_processing_output(false, current_output_setup,sign_processing::only_positive);					
+			}
+			{				       
+				this->LAT_OBS_current->data_processing_output(false,current_output_setup, sign_processing::only_negative);					
+			}		
+		}
+	}
+	if(_QMC_no_sign && (current_output_setup->local_output_regime==output_regime::only_sign_less || current_output_setup->local_output_regime==output_regime::full)) //separate output for signless averages 
+	{		
+		this->LAT_OBS_current->data_processing_output(false, current_output_setup, sign_processing::signless);	
+	}
+
+    return 1;
+
 }
 
 

@@ -221,3 +221,30 @@ def save_results_eq_time(save_path, data_idx, theta_unbiased_real, theta_unbiase
     np.savetxt(os.path.join(save_path, "covariance_imag.txt"), cov_imag, fmt="%.10e", delimiter="\t")
     
     print("Done!\n")
+
+
+
+def save_results_part_numbers(save_path, data_idx, theta_unbiased_real, theta_unbiased_imag, sigma_real, sigma_imag, cov_real, cov_imag, sign, sign_err, reanalyze):
+    if not make_dir(save_path, reanalyze):
+        pbr(f"Skipping save, directory exists: {save_path}")
+        return
+    print(f"Saving eq_time results to: {save_path}")
+    
+    # Save Sign Statistics
+    with open(os.path.join(save_path, "sign_means_and_errors.txt"), "w") as f:
+        f.write(f"Sign_EqTime: {sign:.6e} ± {sign_err:.6e}\n")
+    
+    # Save form factors
+    with open(os.path.join(save_path, "part_numbers.txt"), "w") as f:
+        f.write("sublat\tspin\t\treal\t\terr_real\n")
+        for i, (sublat, spin) in enumerate(data_idx):
+            real = theta_unbiased_real[i]
+            imag = theta_unbiased_imag[i]
+            err_real = sigma_real[i]
+            err_imag = sigma_imag[i]
+            f.write(f"{sublat}\t{spin}\t\t{real:.10f}\t\t{err_real:.10f}\n") # {imag:.10f} {err_imag:.10f}\n")
+
+    np.savetxt(os.path.join(save_path, "covariance_real.txt"), cov_real, fmt="%.10e", delimiter="\t")
+    np.savetxt(os.path.join(save_path, "covariance_imag.txt"), cov_imag, fmt="%.10e", delimiter="\t")
+    
+    print("Done!\n")

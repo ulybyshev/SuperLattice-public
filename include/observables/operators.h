@@ -81,8 +81,11 @@ struct operators_observables_info
 struct eq_time_operators_observables_info
 {
     //info about operators
-    int N_regular; 
-    regular_2el_operator* reg_time_obs_op_list;
+    int N_correlators;//number of correlators
+    int N_regular; //number of operators
+    int* corr_reg_op1_list;//list of first operators in correlatora <O_i1 O_i2^\dag> for regular operators (0...N_regular-1)
+    int* corr_reg_op2_list;//list of second operators in correlatora <O_i1 O_i2^\dag> for regular operators
+     regular_2el_operator* reg_time_obs_op_list;
 };
 
 struct k_values

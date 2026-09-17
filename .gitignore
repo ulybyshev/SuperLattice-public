@@ -23,4 +23,5 @@ GUI/archive/
 docs/*.bbl
 docs/*.blg
 docs/*.log
+docs/*.out
 tools/analysis/__pycache__

@@ -7,6 +7,7 @@
 #include "constants.h"
 #include "spin_orbital.h"
 #include "potentials.h"
+#include "QMC/dense_matrix_blas.h"
 #include <gsl/gsl_complex.h>
 #include <gsl/gsl_complex_math.h>
 #include <gsl/gsl_block.h>
@@ -17,6 +18,80 @@
 #include <gsl/gsl_eigen.h>
 #include <gsl/gsl_sort_vector.h>
 
+
+//sublattice structure of lattice -nneded to compute Berry winding number
+class sublattice_structure //if the whole lattice is divided into two sublattices
+{
+	public:
+	int sublat_size;//number of sites in one unit cell in one sublattice, includes also spin degrees of freedom,
+	// so if one wants to compute berry winding number taking into spin - sublat_size should be 2*number of spatial sutes in sublattice
+	int* sublat1_sites;//spatial sites in one sublattice
+	bool* sublat1_spins;//corresponding spins
+
+	int* sublat2_sites;//spatial sites in another sublattice
+	bool* sublat2_spins;//corresponding spins
+
+	sublattice_structure(FILE* file_in=NULL)
+	{
+		/*
+		file format
+
+		sublat_size
+		spin site
+		spin site 
+
+		.
+		. (sublattice 1)
+		.
+
+		same for sublattice2
+		*/
+		if(file_in==NULL)
+		{
+			sublat_size=0;
+		}
+		else
+		{
+			fscanf(file_in, "%d", &sublat_size);
+		}
+		sublat1_sites=new int [sublat_size];
+		sublat1_spins=new bool [sublat_size];
+		sublat2_sites=new int [sublat_size];
+		sublat2_spins=new bool [sublat_size];
+
+		if(file_in!=NULL)
+		{
+			for(int count_sublat=0; count_sublat<sublat_size; count_sublat++)
+			{
+				fscanf(file_in, "%d %d", &(sublat1_spins[count_sublat]),&(sublat1_sites[count_sublat]));
+			}
+			for(int count_sublat=0; count_sublat<sublat_size; count_sublat++)
+			{
+				fscanf(file_in, "%d %d", &(sublat2_spins[count_sublat]),&(sublat2_sites[count_sublat]));
+			}
+		}
+	}
+	~sublattice_structure()
+	{
+		delete[] sublat1_sites;
+		delete[] sublat1_spins;
+		delete[] sublat2_sites;
+		delete[] sublat2_spins;
+	}
+	void print(FILE* file_out)
+	{
+		fprintf(file_out, "%d\n", sublat_size);
+			for(int count_sublat=0; count_sublat<sublat_size; count_sublat++)
+			{
+				fprintf(file_out, "%d %d\n", (sublat1_spins[count_sublat]),(sublat1_sites[count_sublat]));
+			}
+			fprintf(file_out, "\n");
+			for(int count_sublat=0; count_sublat<sublat_size; count_sublat++)
+			{
+				fprintf(file_out, "%d %d\n", (sublat2_spins[count_sublat]),(sublat2_sites[count_sublat]));
+			}
+	}
+};
 
 class general_lattice
 {
@@ -57,6 +132,8 @@ public:
 	gsl_matrix_complex* Hamiltonian;
 	gsl_vector* spectrum;
 	gsl_matrix_complex* wavefunctions;
+
+	sublattice_structure* berry_winding_number_structure;//optional for berry winding number calculation
 	
 	general_lattice(FILE* geometry_in, FILE* hoppings_in, FILE* potentials_in, FILE* general_log);
 	//no copy-constructor: only pointers should be passed as functions' arguments
@@ -103,6 +180,9 @@ public:
 	
 	void spectrum_output (FILE* file_out);//output of spectrum and ground state energy taking into account Fermi-Dirac distribution 
 	void dispersion_output (FILE* file_out, int n_points1, int n_points2);//output of dispersion relation (lattice defects are ignored) with resolution defined by n_pointsI in each direction
+	void dispersion_point (const double b1_share, const double b2_share, gsl_vector* current_spectrum, gsl_matrix_complex* current_wavefunctions, int* list_indexes_base=NULL );//one point in dispersion relation
+	//int* list_indexes_base=zero_unit_cel_orbitals();
+	void berry_phase (const double center_b1_share, const double center_b2_share,const double radius, FILE* file_out);//computation of berrry phase along the contour centered at b_share with radius in BZ
 
 
 	//for dispersion output: formation of the list of orbitals in zero unit cell(memory should be deleted afterwards)

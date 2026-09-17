@@ -238,6 +238,8 @@ general_lattice::general_lattice(FILE* geometry_in, FILE* hoppings_in, FILE* pot
 	Hamiltonian=gsl_matrix_complex_calloc(2*(total_number_orbitals-number_vacancies), 2*(total_number_orbitals-number_vacancies));
 	wavefunctions=gsl_matrix_complex_calloc(2*(total_number_orbitals-number_vacancies), 2*(total_number_orbitals-number_vacancies));
 	spectrum=gsl_vector_calloc(2*(total_number_orbitals-number_vacancies));
+
+	berry_winding_number_structure=NULL;
 }
 
 
@@ -481,6 +483,9 @@ general_lattice::~general_lattice()
 	}
 	index_orbitals_array_killing();
 	index_orbitals_ham_array_killing();
+
+	if(berry_winding_number_structure!=NULL)
+		delete berry_winding_number_structure;
 }
 
 void general_lattice::print_lattice_geometry(FILE* file_out)
@@ -1035,23 +1040,16 @@ void general_lattice::dispersion_output (FILE* file_out, int n_points1, int n_po
 
 	//high resolution profile
 	for(int b1_count=0;b1_count<n_points1; b1_count++)
+	{
 	for(int b2_count=0;b2_count<n_points2; b2_count++)
 	{
-		double b1_share=(double)b1_count/(double)n_points1;
-		double b2_share=(double)b2_count/(double)n_points2;
+		double b1_share=(double)b1_count/(double)n_points1+  _dispersion_b1_offset;
+		double b2_share=(double)b2_count/(double)n_points2 + _dispersion_b2_offset;
 
-		gsl_matrix_complex* current_hamiltonian=hamiltonian_current_k(list_indexes_base, b1_share, b2_share);
-
-
-		gsl_eigen_hermv_workspace* W;
-		W=gsl_eigen_hermv_alloc(2*number_repeated_orbitals);
 		gsl_matrix_complex* current_wavefunctions=gsl_matrix_complex_calloc( 2*number_repeated_orbitals, 2*number_repeated_orbitals );
 		gsl_vector* current_spectrum=gsl_vector_calloc(2*number_repeated_orbitals);
 
-		gsl_eigen_hermv(current_hamiltonian,current_spectrum,current_wavefunctions,W);
-		gsl_eigen_hermv_sort(current_spectrum,current_wavefunctions,GSL_EIGEN_SORT_VAL_ASC);
-		gsl_eigen_hermv_free(W);
-
+		dispersion_point (b1_share, b2_share, current_spectrum, current_wavefunctions, list_indexes_base );
 
 		double k_x, k_y;
 		momentum_coordinates(b1_share, b2_share, &k_x, &k_y );
@@ -1062,19 +1060,173 @@ void general_lattice::dispersion_output (FILE* file_out, int n_points1, int n_po
 			fprintf(file_out, "%.15le\t", gsl_vector_get(current_spectrum,count_band));
 		}
 		fprintf(file_out, "\n");fflush(file_out);
-		gsl_matrix_complex_free(current_hamiltonian);
+
 		gsl_matrix_complex_free(current_wavefunctions);
 		gsl_vector_free(current_spectrum);
 
-
 	}
-
-
- 	
+	fprintf(file_out, "\n");
+	}
 
 	delete[] list_indexes_base;
 }
 
+
+
+void general_lattice::dispersion_point (const double b1_share, const double b2_share, gsl_vector* current_spectrum, gsl_matrix_complex* current_wavefunctions,int* list_indexes_base )
+{
+		bool flag_list=false;
+		if(list_indexes_base==NULL)
+		{
+			list_indexes_base=zero_unit_cel_orbitals();
+			flag_list=true;
+		}
+		gsl_matrix_complex* current_hamiltonian=hamiltonian_current_k(list_indexes_base, b1_share, b2_share);
+
+		gsl_eigen_hermv_workspace* W;
+		W=gsl_eigen_hermv_alloc(2*number_repeated_orbitals);
+
+		gsl_eigen_hermv(current_hamiltonian,current_spectrum,current_wavefunctions,W);
+		gsl_eigen_hermv_sort(current_spectrum,current_wavefunctions,GSL_EIGEN_SORT_VAL_ASC);
+		gsl_eigen_hermv_free(W);
+
+		gsl_matrix_complex_free(current_hamiltonian);
+
+		if(flag_list)
+			delete[] list_indexes_base;
+}
+
+void general_lattice::berry_phase (const double center_b1_share, const double center_b2_share,const double radius, FILE* file_out)
+{
+	int* list_indexes_base=zero_unit_cel_orbitals();
+	
+
+	double* berry_phases=new double[2*number_repeated_orbitals];
+	for(int count_band=0; count_band<2*number_repeated_orbitals;++count_band)
+		berry_phases[count_band]=0.0;
+	
+	
+	double winding_number=0.0;
+	gsl_matrix_complex* current_wavefunctions=gsl_matrix_complex_calloc( 2*number_repeated_orbitals, 2*number_repeated_orbitals );
+	gsl_vector* current_spectrum=gsl_vector_calloc(2*number_repeated_orbitals);	
+
+	gsl_matrix_complex* current_wavefunctions1=gsl_matrix_complex_calloc( 2*number_repeated_orbitals, 2*number_repeated_orbitals );
+	gsl_vector* current_spectrum1=gsl_vector_calloc(2*number_repeated_orbitals);	
+
+
+	if(file_out!=NULL)
+	{
+		fprintf(file_out, "#Berry phase calculation center_b1_share=%.15le. center_b2_share=%.15le Radius=%.15le\n", center_b1_share, center_b2_share, radius);
+		fprintf(file_out, "#count \t k_x \t k_y \t Berry phase_integrand_for_band....\n");
+	}
+
+	for(int count_phase=0; count_phase<_dispersion_resolution; ++count_phase)
+	{
+		double contour_phase=__PI*2.0*(double)count_phase/(double)_dispersion_resolution;
+		double contour_phase_next=__PI*2.0*(double)(count_phase+1)/(double)_dispersion_resolution;
+		double b1_share=center_b1_share + cos(contour_phase)*radius;
+		double b2_share=center_b2_share + sin(contour_phase)*radius;
+
+		double b1_share_next=center_b1_share + cos(contour_phase_next)*radius;
+		double b2_share_next=center_b2_share + sin(contour_phase_next)*radius;
+
+		double k_x, k_y, k_x_next, k_y_next;
+		momentum_coordinates(b1_share, b2_share, &k_x, &k_y );
+		momentum_coordinates(b1_share_next, b2_share_next, &k_x_next, &k_y_next );
+
+		double delta_k=sqrt( pow( k_x - k_x_next, 2.0) + pow(k_y-k_y_next, 2.0));
+
+		if(count_phase==0)
+			dispersion_point (b1_share, b2_share, current_spectrum, current_wavefunctions, list_indexes_base );
+		else
+		{
+			gsl_matrix_complex_memcpy(current_wavefunctions, current_wavefunctions1);
+			gsl_vector_memcpy(current_spectrum, current_spectrum1);
+		}
+
+		dispersion_point (b1_share_next, b2_share_next, current_spectrum1, current_wavefunctions1, list_indexes_base );
+
+		if(file_out!=NULL)
+		{
+				fprintf(file_out, "%d \t %.15le \t %.15le \t ", count_phase, 0.5*(k_x + k_x_next), 0.5*(k_y + k_y_next));
+		}
+
+		for(int count_band=0; count_band<2*number_repeated_orbitals; ++count_band)
+		{
+
+			complex scalar_product=0.0;
+
+			for(int count_sc=0; count_sc<2*number_repeated_orbitals;++count_sc)
+			{
+				gsl_complex vector_el=gsl_matrix_complex_get(current_wavefunctions, count_sc  ,count_band ); 
+				gsl_complex vector_el1=gsl_matrix_complex_get(current_wavefunctions1, count_sc  ,count_band );
+				scalar_product = scalar_product + complex(GSL_REAL(vector_el), -GSL_IMAG(vector_el))*complex(GSL_REAL(vector_el1), GSL_IMAG(vector_el1));
+			}
+			if(file_out!=NULL)
+			{
+				fprintf(file_out, "%.15le \t", -(log(scalar_product)).im); fflush(file_out);
+			}
+			berry_phases[count_band]+= -(log(scalar_product)).im;
+		}
+
+		//additional computation of winding number
+		if(berry_winding_number_structure!=NULL)
+		{
+			complex_square_dense_matrix  H_upper_half(berry_winding_number_structure->sublat_size);
+			complex_square_dense_matrix  H_upper_half1(berry_winding_number_structure->sublat_size);
+			gsl_matrix_complex* H_k=hamiltonian_current_k(list_indexes_base,b1_share, b2_share);
+			gsl_matrix_complex* H_k1=hamiltonian_current_k(list_indexes_base,b1_share_next, b2_share_next);
+			{//filling of the half-Hamiltonian - from sublattices 0,2,4 to sublattices 1,3,5, same spin - so left top quadrant of matrix
+				for(int count_band1=0; count_band1<berry_winding_number_structure->sublat_size; ++count_band1)
+				for(int count_band2=0; count_band2<berry_winding_number_structure->sublat_size; ++count_band2)
+				{
+					int row_index=berry_winding_number_structure->sublat1_sites[count_band1] + number_repeated_orbitals* (berry_winding_number_structure->sublat1_spins[count_band1]  ? 1 : 0);
+					 int column_index=berry_winding_number_structure->sublat2_sites[count_band2] + number_repeated_orbitals*(berry_winding_number_structure->sublat2_spins[count_band2]  ? 1 : 0);
+					gsl_complex vector_el=gsl_matrix_complex_get(H_k, row_index, column_index);
+					gsl_complex vector_el1=gsl_matrix_complex_get(H_k1, row_index, column_index);
+					H_upper_half.set_element(count_band1, count_band2,complex(GSL_REAL(vector_el), GSL_IMAG(vector_el)));
+					H_upper_half1.set_element(count_band1, count_band2,complex(GSL_REAL(vector_el1), GSL_IMAG(vector_el1)));
+				}
+				winding_number+=phase(H_upper_half1.determinant()*~H_upper_half.determinant());
+			}
+			gsl_matrix_complex_free(H_k);
+			gsl_matrix_complex_free(H_k1);
+		}
+
+
+		if(file_out!=NULL)
+		{
+			fprintf(file_out, "\n");
+			fflush(file_out);
+		}
+	}
+
+	gsl_matrix_complex_free(current_wavefunctions);
+	gsl_vector_free(current_spectrum);
+
+	gsl_matrix_complex_free(current_wavefunctions1);
+	gsl_vector_free(current_spectrum1);
+	
+	if(file_out!=NULL)
+	{
+		double total_berry_phase=0.0;
+		fprintf(file_out, "#band_index, berry_phase/pi\n");
+		for(int count_band=0; count_band<2*number_repeated_orbitals;++count_band)
+		{
+			total_berry_phase+= berry_phases[count_band];
+			berry_phases[count_band]=phase(exp(complex(0.0,1.0)*berry_phases[count_band]));
+			fprintf(file_out, "%d \t %.15le\n", count_band, berry_phases[count_band]/__PI);
+		}
+		total_berry_phase=phase(exp(complex(0.0,1.0)*total_berry_phase));
+		fprintf(file_out, "total/pi \t %.15le\n", total_berry_phase/__PI);
+		if(berry_winding_number_structure!=NULL)
+			fprintf(file_out, "winding_number/2pi \t %.15le\n", 0.5*winding_number/__PI);
+		fflush(file_out);
+	}
+
+	delete[] list_indexes_base;
+	delete[] berry_phases;
+}
 
 
 

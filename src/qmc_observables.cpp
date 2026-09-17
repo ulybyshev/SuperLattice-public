@@ -174,13 +174,13 @@ qmc_observables::qmc_observables(qmc_lattice_base* LAT_QMC_in )
 	N_reg_corr=qmc_operators_observables.N_corr_regular;
 	N_irreg_corr=qmc_operators_observables.N_corr_irregular;
 
-	formfactors=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_regular];
+	formfactors=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_correlators];
 	if(_QMC_no_sign)
-		formfactors_signless=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_regular];
+		formfactors_signless=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_correlators];
 	if(_QMC_plus_minus)
 	{	
-		formfactors_only_positive=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_regular];
-		formfactors_only_negative=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_regular];
+		formfactors_only_positive=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_correlators];
+		formfactors_only_negative=new std::vector<complex_template<float>>*[qmc_eq_time_operators_observables.N_correlators];
 	}
 
 	spatial_formfactors=NULL;
@@ -188,9 +188,12 @@ qmc_observables::qmc_observables(qmc_lattice_base* LAT_QMC_in )
 	spatial_formfactors_only_positive=NULL;
 	spatial_formfactors_only_negative=NULL;
 
-	eq_time_op_list=new regular_2el_operator* [qmc_eq_time_operators_observables.N_regular];
-	for(int corr_index=0; corr_index<qmc_eq_time_operators_observables.N_regular; corr_index++)
+	eq_time_op_list=new regular_2el_operator** [qmc_eq_time_operators_observables.N_correlators];
+	for(int corr_index=0; corr_index<qmc_eq_time_operators_observables.N_correlators; corr_index++)
 	{
+		eq_time_op_list[corr_index]=new regular_2el_operator* [2];
+		eq_time_op_list[corr_index][0]=&(qmc_eq_time_operators_observables.reg_time_obs_op_list[qmc_eq_time_operators_observables.corr_reg_op1_list[corr_index]]);
+		eq_time_op_list[corr_index][1]=&(qmc_eq_time_operators_observables.reg_time_obs_op_list[qmc_eq_time_operators_observables.corr_reg_op2_list[corr_index]]);
 		formfactors[corr_index]=new std::vector<complex_template<float>>[index_formfactor(global_k_values_storage.N_k-1)+1];
 		if(_QMC_no_sign)
 			formfactors_signless[corr_index]=new std::vector<complex_template<float>>[index_formfactor(global_k_values_storage.N_k-1)+1];
@@ -199,9 +202,8 @@ qmc_observables::qmc_observables(qmc_lattice_base* LAT_QMC_in )
 			formfactors_only_positive[corr_index]=new std::vector<complex_template<float>>[index_formfactor(global_k_values_storage.N_k-1)+1];
 			formfactors_only_negative[corr_index]=new std::vector<complex_template<float>>[index_formfactor(global_k_values_storage.N_k-1)+1];	
 		}
-		eq_time_op_list[corr_index]=&(qmc_eq_time_operators_observables.reg_time_obs_op_list[corr_index]);
 	}
-	N_formfactors=qmc_eq_time_operators_observables.N_regular;
+	N_formfactors=qmc_eq_time_operators_observables.N_correlators;
 
 	N_particle_numbers=2*LAT_QMC_current->Plat_general->number_repeated_orbitals+1;//the last one is for total particle number
 	particle_numbers=new std::vector<complex_template<float>>[N_particle_numbers];
@@ -305,6 +307,7 @@ qmc_observables::~qmc_observables()
 
 	for(int corr_index=0; corr_index<N_formfactors; corr_index++)	
 	{
+		delete[] eq_time_op_list[corr_index];
 		delete[] formfactors[corr_index];
 		if(_QMC_no_sign)
 		{
@@ -315,8 +318,10 @@ qmc_observables::~qmc_observables()
 			delete[] formfactors_only_positive[corr_index];
 			delete[] formfactors_only_negative[corr_index];
 		}
-	}	
+	}
+	delete[] eq_time_op_list;	
 	delete[] formfactors;
+
 	if(_QMC_no_sign)
 	{
 		delete[] formfactors_signless;
@@ -341,7 +346,7 @@ qmc_observables::~qmc_observables()
 	}
 
 
-	delete[] eq_time_op_list;
+	
 	delete[] particle_numbers;
 	delete[] ED_equal_time_observables;
 	delete[] ED_equal_time_observables_indexes;
@@ -709,23 +714,26 @@ int qmc_observables::compute_ED_equal_time_obs(complex_square_dense_matrix** equ
 
 int qmc_observables::compute_formfactor(int formfactor_count, complex_square_dense_matrix** equal_time_GF, complex current_sign)
 {
-	spatial_formfactors->add_sign(current_sign);
+	if(formfactor_count==0)
+	{//to ensure the sign is added only one time for a given update of all correlators
+		spatial_formfactors->add_sign(current_sign);
 
-	if(_QMC_no_sign)
-		spatial_formfactors_signless->add_sign(current_sign);
+		if(_QMC_no_sign)
+			spatial_formfactors_signless->add_sign(current_sign);
 
-	if(_QMC_plus_minus)
-	{
-		spatial_formfactors_only_positive->add_sign(current_sign);
-		spatial_formfactors_only_negative->add_sign(current_sign);
+		if(_QMC_plus_minus)
+		{
+			spatial_formfactors_only_positive->add_sign(current_sign);
+			spatial_formfactors_only_negative->add_sign(current_sign);
+		}
 	}
 
 	regular_2el_operator* fin_operators[2];
 	complex pi_exp(0.0,2.0*my_pi);	
 
 	{
-		fin_operators[0]=eq_time_op_list[formfactor_count];
-		fin_operators[1]=eq_time_op_list[formfactor_count];
+		fin_operators[0]=eq_time_op_list[formfactor_count][0];
+		fin_operators[1]=eq_time_op_list[formfactor_count][1];
 	}
 
 	if(fin_operators[0]->is_cooper && fin_operators[1]->is_cooper)
@@ -910,8 +918,8 @@ void qmc_observables::compute_formfactors_fourier(int formfactor_count, std::vec
 	complex pi_exp(0.0,2.0*my_pi);	
 
 	{
-		fin_operators[0]=eq_time_op_list[formfactor_count];
-		fin_operators[1]=eq_time_op_list[formfactor_count];
+		fin_operators[0]=eq_time_op_list[formfactor_count][0];
+		fin_operators[1]=eq_time_op_list[formfactor_count][1];
 	}
 
 	
@@ -966,15 +974,18 @@ void qmc_observables::compute_formfactors_fourier(int formfactor_count, std::vec
 int qmc_observables::compute_2electron_corr(int correlator_index,int time0, complex_square_dense_matrix_float** time_displaced_GF, complex_square_dense_matrix_float** time_displaced_GF_inv, complex_square_dense_matrix** equal_time_GF, complex current_sign)
 {
 
-	spatial_double_electron_corr->add_sign(current_sign);
+	if(correlator_index==0)
+	{//to ensure the sign is added only one time for a given update of all correlators
+		spatial_double_electron_corr->add_sign(current_sign);
 
-	if(_QMC_no_sign)
-		spatial_double_electron_corr_signless->add_sign(current_sign);
+		if(_QMC_no_sign)
+			spatial_double_electron_corr_signless->add_sign(current_sign);
 
-	if(_QMC_plus_minus)
-	{
-		spatial_double_electron_corr_only_positive->add_sign(current_sign);
-		spatial_double_electron_corr_only_negative->add_sign(current_sign);
+		if(_QMC_plus_minus)
+		{
+			spatial_double_electron_corr_only_positive->add_sign(current_sign);
+			spatial_double_electron_corr_only_negative->add_sign(current_sign);
+		}
 	}
 
 	regular_2el_operator* fin_operators[2];
@@ -1959,8 +1970,11 @@ int qmc_observables::rebinning(qmc_observables* bindata, sign_processing flag_si
 	return 1;
 }
 
-void qmc_observables::data_processing_output(char* filename_template, bool flag_final_processing, sign_processing flag_sign_choice)
+
+void qmc_observables::data_processing_output(bool flag_final_processing,qmc_output_setup* hdf5_setup, sign_processing flag_sign_choice)
 {
+	char filename_template[1024];
+	hdf5_setup->get_filename(filename_template, flag_sign_choice);		
 	complex av_sign_eq_time(0.0,0.0), err_sign_eq_time(0.0,0.0);
 	complex av_sign_time_displaced(0.0,0.0), err_sign_time_displaced(0.0,0.0);
 	if(flag_sign_choice== sign_processing::full || flag_sign_choice== sign_processing::signless)
@@ -1983,22 +1997,11 @@ void qmc_observables::data_processing_output(char* filename_template, bool flag_
 
 if(_QMC_corr1)
 {
-
-	char filename[1024];
-	sprintf(filename, "%s_1el.txt", filename_template);
-	FILE* file_out=fopen_my(filename, "w");
-
-	fprintf(file_out, "av_sign_eq_time:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_eq_time.re, err_sign_eq_time.re,
-		av_sign_eq_time.im, err_sign_eq_time.im);
-
-	fprintf(file_out, "aav_sign_time_displaced:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_time_displaced.re, err_sign_time_displaced.re,
-		av_sign_time_displaced.im, err_sign_time_displaced.im);
 	
-	fflush(file_out);
 
-	fprintf(file_out, "Single particle GF\n");
+	output_point current_output;
+	hdf5_setup->output_preparations(observables_types::SP_GF, this, &current_output, filename_template, flag_sign_choice, av_sign_time_displaced,  err_sign_time_displaced, av_sign_eq_time , err_sign_eq_time);
+	
 
 	for(int k1=0; k1<LAT_QMC_current->Plat_general->N1; k1++)
 	for(int k2=0; k2<LAT_QMC_current->Plat_general->N2; k2++)
@@ -2007,17 +2010,18 @@ if(_QMC_corr1)
 		if(true_index<0)
 			continue;
 
-		fprintf(file_out, "%d %d \n", k1, k2);
-		fprintf(file_out, "#time\t spin0\t spin\t sublat0\t sublat\t GF_RE_av_err\t GF_IM_av_err\n");
-		
+		hdf5_setup->output_header(observables_types::SP_GF, &current_output,  k1,k2);
+
 		for(int spin0=0; spin0< 2; spin0++)
 		for(int spin=0;  spin < 2; spin++)
 		for(int sublat0=0; sublat0< LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat0++)
 		for(int sublat=0;  sublat < LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat++)
-		for(int time_GF=0; time_GF< LAT_QMC_current->Nt; time_GF++)
 		{
-				if(!_QMC_nondiag_corr1 && (spin!=spin0 || sublat!=sublat0))
+			if(!_QMC_nondiag_corr1 && (spin!=spin0 || sublat!=sublat0))
 					continue;
+
+			for(int time_GF=0; time_GF< LAT_QMC_current->Nt; time_GF++)
+			{
 				
 				complex current_GF_av, current_GF_err;
 				COMPUTE_AVERAGE_ERROR_SIGN(single_electron_GF[index_single_electron_GF(true_index,  spin0, spin, sublat0, sublat, time_GF)],sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
@@ -2043,13 +2047,24 @@ if(_QMC_corr1)
 					current_GF_sign_err.re= current_GF_err.re;
 					current_GF_sign_err.im= current_GF_err.im;
 				}
+				hdf5_setup->data_buffer_or_output(observables_types::SP_GF,  &current_output, time_GF, current_GF_sign_av, current_GF_sign_err, time_GF, spin0, spin, sublat0, sublat, NULL);
 				
-				fprintf(file_out, "%d\t%d\t%d\t%d\t%d\t%.15le\t%.15le\t%.15le\t%.15le\n", time_GF, spin0, spin, sublat0, sublat, current_GF_sign_av.re,  current_GF_sign_err.re,  current_GF_sign_av.im,  current_GF_sign_err.im);
-			
+			}
+
+			if(_QMC_nondiag_corr1)
+			 	hdf5_setup->slab_output(observables_types::SP_GF, &current_output, current_output.count_k, spin0, spin, sublat0, sublat);
+			else	
+				hdf5_setup->slab_output(observables_types::SP_GF, &current_output, current_output.count_k, spin0, sublat0);
+
 		}
+		hdf5_setup->increase_counter(&current_output);
 	}
-	fclose(file_out);
+
+	hdf5_setup->output_finalize(&current_output);
+
+				
 }
+
 if(N_reg_corr!=0)
 {
 std::vector<complex_template<float>>** double_electron_corr_current;
@@ -2086,21 +2101,8 @@ switch (flag_sign_choice)
 for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 {
 
-	char filename[1024];
-	sprintf(filename, "%s_2el_reg%d.txt", filename_template, corr_index);
-	FILE* file_out=fopen_my(filename, "w");
-
-	fprintf(file_out, "av_sign_eq_time:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_eq_time.re, err_sign_eq_time.re,
-		av_sign_eq_time.im, err_sign_eq_time.im);
-
-	fprintf(file_out, "aav_sign_time_displaced:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_time_displaced.re, err_sign_time_displaced.re,
-		av_sign_time_displaced.im, err_sign_time_displaced.im);
-	
-	fflush(file_out);
-
-	fprintf(file_out, "Regular 2-electron correlator\n");
+	output_point current_output;
+	hdf5_setup->output_preparations(observables_types::regular_tau_corr, this, &current_output, filename_template, flag_sign_choice, av_sign_time_displaced,  err_sign_time_displaced, av_sign_eq_time , err_sign_eq_time, corr_index);
 
 	for(int k1=0; k1<LAT_QMC_current->Plat_general->N1; k1++)
 	for(int k2=0; k2<LAT_QMC_current->Plat_general->N2; k2++)
@@ -2108,9 +2110,9 @@ for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 		int true_index=check_if_in_k_values(&global_k_values_storage, k1,k2);
 		if(true_index<0)
 			continue;
-		fprintf(file_out, "%d %d \n", k1, k2);
-		fprintf(file_out, "#time\t spin0\t spin\t sublat0\t sublat\t GF_RE_av_err\t GF_IM_av_err\n");
-		
+
+		hdf5_setup->output_header(observables_types::regular_tau_corr, &current_output,  k1,k2);
+
 		int spin0=0;
 		int spin=0; 
 		int sublat0=0;
@@ -2149,42 +2151,33 @@ for(int corr_index=0; corr_index<N_reg_corr; corr_index++)
 					current_GF_sign_err.im= current_GF_err.im;
 				}
 			}
-			fprintf(file_out, "%d\t%d\t%d\t%d\t%d\t%.15le\t%.15le\t%.15le\t%.15le\n", time_GF, spin0, spin, sublat0, sublat, current_GF_sign_av.re,  current_GF_sign_err.re,  current_GF_sign_av.im,  current_GF_sign_err.im);
+			
+			hdf5_setup->data_buffer_or_output(observables_types::regular_tau_corr,  &current_output, time_GF, current_GF_sign_av, current_GF_sign_err, time_GF, spin0, spin, sublat0, sublat, NULL);
 		}
+
+		hdf5_setup->slab_output(observables_types::regular_tau_corr, &current_output, current_output.count_k);
+
+		hdf5_setup->increase_counter( &current_output);
 	}
-	fclose(file_out);
+
+	hdf5_setup->output_finalize(&current_output);
+
 }
+
 }
 if(N_irreg_corr!=0)
 {
 for(int corr_index=0; corr_index<N_irreg_corr; corr_index++)
 {
-	char filename[1024];
-	sprintf(filename, "%s_2el_irreg%d.txt", filename_template, corr_index);
-	FILE* file_out=fopen_my(filename, "w");
+	output_point current_output;
+	hdf5_setup->output_preparations(observables_types::irregular_tau_corr, this, &current_output, filename_template, flag_sign_choice, av_sign_time_displaced,  err_sign_time_displaced, av_sign_eq_time , err_sign_eq_time, corr_index);
 
-	fprintf(file_out, "av_sign_eq_time:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_eq_time.re, err_sign_eq_time.re,
-		av_sign_eq_time.im, err_sign_eq_time.im);
-
-	fprintf(file_out, "aav_sign_time_displaced:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_time_displaced.re, err_sign_time_displaced.re,
-		av_sign_time_displaced.im, err_sign_time_displaced.im);
-	
-	fflush(file_out);
-
-	fprintf(file_out, "Irregular 2-electron correlator\n");
 	int k1=0;
 	int k2=0;
 	{
-
-		fprintf(file_out, "%d %d \n", k1, k2);
-		fprintf(file_out, "#time\t spin0\t spin\t sublat0\t sublat\t GF_RE_av_err\t GF_IM_av_err\n");
 		
-		int spin0=0;
-		int spin=0; 
-		int sublat0=0;
-		int sublat=0;
+		hdf5_setup->output_header(observables_types::irregular_tau_corr,  &current_output, k1,k2);
+
 		for(int time_GF=0; time_GF< LAT_QMC_current->Nt; time_GF++)
 		{
 			complex current_GF_av, current_GF_err;
@@ -2212,11 +2205,18 @@ for(int corr_index=0; corr_index<N_irreg_corr; corr_index++)
 				current_GF_sign_err.re=current_GF_err.re;
 				current_GF_sign_err.im=current_GF_err.im;
 			}
-			fprintf(file_out, "%d\t%d\t%d\t%d\t%d\t%.15le\t%.15le\t%.15le\t%.15le\n", time_GF, spin0, spin, sublat0, sublat, current_GF_sign_av.re,  current_GF_sign_err.re,  current_GF_sign_av.im,  current_GF_sign_err.im);
+		
+			hdf5_setup->data_buffer_or_output(observables_types::irregular_tau_corr,  &current_output, time_GF, current_GF_sign_av, current_GF_sign_err, time_GF,0,0,0,0, NULL);
 		}
+
+		hdf5_setup->slab_output(observables_types::irregular_tau_corr, &current_output);
+
 	}
-	fclose(file_out);
+
+	hdf5_setup->output_finalize(&current_output);
+
 }
+
 }
 
 
@@ -2224,31 +2224,17 @@ if(N_ED_corr!=0)
 {
 for(int corr_index=0; corr_index<N_ED_corr; corr_index++)
 {
-	char filename[1024];
-	sprintf(filename, "%s_ED_corr%d.txt", filename_template, corr_index);
-	FILE* file_out=fopen_my(filename, "w");
-
-	fprintf(file_out, "av_sign_eq_time:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_eq_time.re, err_sign_eq_time.re,
-		av_sign_eq_time.im, err_sign_eq_time.im);
-
-	fprintf(file_out, "aav_sign_time_displaced:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_time_displaced.re, err_sign_time_displaced.re,
-		av_sign_time_displaced.im, err_sign_time_displaced.im);
 	
-	fflush(file_out);
+	output_point current_output;
+	hdf5_setup->output_preparations(observables_types::ED_tau_corr, this, &current_output, filename_template, flag_sign_choice, av_sign_time_displaced,  err_sign_time_displaced, av_sign_eq_time , err_sign_eq_time, corr_index);
 
-	fprintf(file_out, "ED-defined corelator\n");
+
 	int k1=0;
 	int k2=0;
 	{
-		fprintf(file_out, "%d %d \n", k1, k2);
-		fprintf(file_out, "#time\t spin0\t spin\t sublat0\t sublat\t GF_RE_av_err\t GF_IM_av_err\n");
+
+		hdf5_setup->output_header(observables_types::ED_tau_corr,  &current_output, k1,k2);
 		
-		int spin0=0;
-		int spin=0; 
-		int sublat0=0;
-		int sublat=0;
 		for(int time_GF=0; time_GF< LAT_QMC_current->Nt; time_GF++)
 		{
 			
@@ -2276,11 +2262,18 @@ for(int corr_index=0; corr_index<N_ED_corr; corr_index++)
 				current_GF_sign_err.re= current_GF_err.re;
 				current_GF_sign_err.im= current_GF_err.im;
 			}
-		
-			fprintf(file_out, "%d\t%d\t%d\t%d\t%d\t%.15le\t%.15le\t%.15le\t%.15le\n", time_GF, spin0, spin, sublat0, sublat, current_GF_sign_av.re,  current_GF_sign_err.re,  current_GF_sign_av.im,  current_GF_sign_err.im);
+
+			hdf5_setup->data_buffer_or_output(observables_types::ED_tau_corr,  &current_output, time_GF, current_GF_sign_av, current_GF_sign_err, time_GF,0,0,0,0, NULL);
+
+
 		}
+
+		hdf5_setup->slab_output(observables_types::ED_tau_corr, &current_output);
+
 	}
-	fclose(file_out);
+
+	hdf5_setup->output_finalize(&current_output);
+
 }
 }
 
@@ -2322,25 +2315,20 @@ switch (flag_sign_choice)
 		}
 
 
-
 for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 {
 
-	char filename[1024];
-	sprintf(filename, "%s_eq_time%d.txt", filename_template, corr_index);
-	FILE* file_out=fopen_my(filename, "w");
-
-	fprintf(file_out, "av_sign_eq_time:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_eq_time.re, err_sign_eq_time.re,
-		av_sign_eq_time.im, err_sign_eq_time.im);
-	
-	fflush(file_out);
-
-	fprintf(file_out, "FormFactor\n");
+	output_point current_output;
+	hdf5_setup->output_preparations(observables_types::spatial_corr, this, &current_output, filename_template, flag_sign_choice, av_sign_time_displaced,  err_sign_time_displaced, av_sign_eq_time , err_sign_eq_time, corr_index);
 
 
 	if(_QMC_obs_histograms && flag_sign_choice== sign_processing::full)
-	    this->histogram_output(formfactors[corr_index],index_formfactor(global_k_values_storage.N_k-1)+1,filename,true);
+	{
+		char filename[1024];
+		sprintf(filename, "%s_eq_time%d.txt", filename_template, corr_index);
+		this->histogram_output(formfactors[corr_index],index_formfactor(global_k_values_storage.N_k-1)+1,filename,true);
+	}
+
 
 	for(int k1=0; k1<LAT_QMC_current->Plat_general->N1; k1++)
 	for(int k2=0; k2<LAT_QMC_current->Plat_general->N2; k2++)
@@ -2382,36 +2370,39 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 					current_GF_sign_err.im= current_GF_err.im;
 				}
 			}
-			fprintf(file_out, "%d\t%d\t%.15le\t%.15le\t%.15le\t%.15le\n", k1,k2, current_GF_sign_av.re,  current_GF_sign_err.re,  current_GF_sign_av.im,  current_GF_sign_err.im);
+			
+			hdf5_setup->data_buffer_or_output(observables_types::spatial_corr,  &current_output, current_output.count_k, current_GF_sign_av, current_GF_sign_err,k1,k2,0,0,0, NULL);
+
+			hdf5_setup->increase_counter(&current_output);
 		}
 		else
 		{
-			fprintf(file_out, "%d\t%d\t%.15le\t%.15le\t%.15le\t%.15le\n", k1,k2,0.0,0.0,0.0,0.0);
-		}
+			hdf5_setup->data_buffer_or_output(observables_types::spatial_corr,  &current_output, -1, complex(0.0,0.0),complex(0.0,0.0),k1,k2,0,0,0, NULL);
+		}	
+		
 	}
-	fclose(file_out);
+
+	hdf5_setup->slab_output(observables_types::spatial_corr, &current_output);
+
+	hdf5_setup->output_finalize(&current_output);
+
 }
 }
 
 //average particle number is printed in any case
-
 {
-	char filename[1024];
-	sprintf(filename, "%s_part_numbers.txt", filename_template);
-	FILE* file_out=fopen_my(filename, "w");
 
-	fprintf(file_out, "av_sign_eq_time:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_eq_time.re, err_sign_eq_time.re,
-		av_sign_eq_time.im, err_sign_eq_time.im);
-	
-	fflush(file_out);
-
-	fprintf(file_out, "Paticle numbers:\n#sublattice\t spin\t particle_number_re\t particle_number_re_err \t particle_number_im \t particle_number_im_err\n");
+	output_point current_output;
+	hdf5_setup->output_preparations(observables_types::particle_numbers, this, &current_output, filename_template, flag_sign_choice,  av_sign_time_displaced,  err_sign_time_displaced, av_sign_eq_time , err_sign_eq_time);
 
 	if(_QMC_obs_histograms && flag_sign_choice== sign_processing::full)
+	{
+		char filename[1024];
+		sprintf(filename, "%s_part_numbers.txt", filename_template);
 	    this->histogram_output(particle_numbers, 2*LAT_QMC_current->Plat_general->number_repeated_orbitals,filename,true);
+	}
 
-
+	int part_number_counter=0;
 	for(int spin=0; spin<=1; spin++)
 	for(int sublat_index=0; sublat_index<LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat_index++)
 	{
@@ -2441,9 +2432,12 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 				current_particle_number_sign_err.re=current_particle_number_err.re;
 				current_particle_number_sign_err.im= current_particle_number_err.im;
 			}
-			fprintf(file_out, "%d\t%d\t%.15le\t%.15le\t%.15le\t%.15le\n", sublat_index, spin, current_particle_number_sign_av.re,  current_particle_number_sign_err.re,  current_particle_number_sign_av.im,  current_particle_number_sign_err.im);
+
+			hdf5_setup->data_buffer_or_output(observables_types::particle_numbers,  &current_output, part_number_counter, current_particle_number_sign_av, current_particle_number_sign_err, sublat_index, spin,0,0,0, NULL);
+			part_number_counter++;
 		}
 	}
+
 	//separate processing for total prticle number
 		int part_index=N_particle_numbers-1;
 		{
@@ -2471,27 +2465,28 @@ for(int corr_index=0; corr_index<N_formfactors; corr_index++)
 				current_particle_number_sign_err.re=current_particle_number_err.re;
 				current_particle_number_sign_err.im= current_particle_number_err.im;
 			}
-			fprintf(file_out, "total_particle_number:\t%.15le\t%.15le\t%.15le\t%.15le\n", current_particle_number_sign_av.re,  current_particle_number_sign_err.re,  current_particle_number_sign_av.im,  current_particle_number_sign_err.im);
+
+			hdf5_setup->data_buffer_or_output(observables_types::particle_numbers,  &current_output, part_number_counter, current_particle_number_sign_av, current_particle_number_sign_err,-1, -1,0,0,0, NULL);
 		}
-	fclose(file_out);
+
+		hdf5_setup->slab_output(observables_types::particle_numbers, &current_output);
+
+		hdf5_setup->output_finalize(&current_output);
+
 }
 
 if(N_ED_equal_time_observables>0)
 {
-	char filename[1024];
-	sprintf(filename, "%s_ED_equal_time_obs.txt", filename_template);
-	FILE* file_out=fopen_my(filename, "w");
 
-	fprintf(file_out, "av_sign_eq_time:\nRE\t%.15le\t%.15le\nIM\t%.15le\t%.15le\n", 
-		av_sign_eq_time.re, err_sign_eq_time.re,
-		av_sign_eq_time.im, err_sign_eq_time.im);
-	
-	fflush(file_out);
-
-	fprintf(file_out, "ED defined equal time observables\n#index\t obs_re\tobs_re_err \t obs_im \t obs_im_err\t caption \n");
+	output_point current_output;
+	hdf5_setup->output_preparations(observables_types::ED_spatial_corr, this, &current_output, filename_template, flag_sign_choice,  av_sign_time_displaced,  err_sign_time_displaced, av_sign_eq_time , err_sign_eq_time);
 
 	if(_QMC_obs_histograms && flag_sign_choice== sign_processing::full)
+	{
+		char filename[1024];
+		sprintf(filename, "%s_ED_equal_time_obs.txt", filename_template);
 	    this->histogram_output(ED_equal_time_observables, N_ED_equal_time_observables,filename,true);
+	}
 
 	for(int obs_index=0; obs_index<N_ED_equal_time_observables; obs_index++)
 	{
@@ -2520,13 +2515,19 @@ if(N_ED_equal_time_observables>0)
 				current_obs_sign_err.re=current_obs_err.re;
 				current_obs_sign_err.im=current_obs_err.im;
 			}
-			fprintf(file_out, "%d\t%.15le\t%.15le\t%.15le\t%.15le\t %s\n", ED_equal_time_observables_indexes[obs_index], current_obs_sign_av.re,  current_obs_sign_err.re,  current_obs_sign_av.im,  current_obs_sign_err.im, ED_operators_observables.ED_operators_captions[ED_equal_time_observables_indexes[obs_index]]);
+
+			hdf5_setup->data_buffer_or_output(observables_types::ED_spatial_corr,  &current_output, current_output.count_k, current_obs_sign_av, current_obs_sign_av, ED_equal_time_observables_indexes[obs_index], 0,0,0,0, ED_operators_observables.ED_operators_captions[ED_equal_time_observables_indexes[obs_index]]);
+			hdf5_setup->increase_counter(&current_output);
+
 		}
 	}
-	fclose(file_out);
+
+	hdf5_setup->slab_output(observables_types::ED_spatial_corr, &current_output);
+	hdf5_setup->output_finalize(&current_output);
 }
 
 //and average sign is printed in any case
+if(!hdf5_setup->local_hdf5_flag)
 {
 	char filename[1024];
 	sprintf(filename, "%s_av_sign.txt", filename_template);
@@ -2563,114 +2564,5 @@ void qmc_observables::histogram_output(std::vector<complex_template<float>>* arr
 	}
 	fclose(file_out);
 }
-
-
-#ifdef   __HDF5_USAGE
-void qmc_observables::data_processing_output_hdf5(H5::H5File* file_output,std::vector<H5::Group>* groups_output,  bool flag_final_processing, sign_processing flag_sign_choice)
-{
-	complex av_sign_eq_time(0.0,0.0), err_sign_eq_time(0.0,0.0);
-	complex av_sign_time_displaced(0.0,0.0), err_sign_time_displaced(0.0,0.0);
-	if(flag_sign_choice== sign_processing::full || flag_sign_choice== sign_processing::signless)
-	{
-		COMPUTE_AVERAGE_ERROR(sign_equal_time, av_sign_eq_time, err_sign_eq_time, flag_sign_choice);
-		COMPUTE_AVERAGE_ERROR(sign_time_displaced, av_sign_time_displaced, err_sign_time_displaced, flag_sign_choice);
-	}
-	else
-	{
-		unsigned long int pos_count_eq=0, neg_count_eq=0;
-		COUNT_POS_NEG(sign_equal_time, pos_count_eq, neg_count_eq);
-		av_sign_eq_time= flag_sign_choice== sign_processing::only_positive ? (double) pos_count_eq/ (double)( pos_count_eq +  neg_count_eq) : (double) neg_count_eq/ (double)( pos_count_eq +  neg_count_eq) ;
-		err_sign_eq_time=0.0;
-		unsigned long int pos_count_time=0, neg_count_time=0;
-		COUNT_POS_NEG(sign_time_displaced, pos_count_time, neg_count_time);
-		av_sign_time_displaced= flag_sign_choice== sign_processing::only_positive ? (double) pos_count_time/ (double)( pos_count_time +  neg_count_time) : (double) neg_count_time/ (double)( pos_count_time +  neg_count_time) ;
-		err_sign_time_displaced=0.0;
-	}
-
-if(_QMC_corr1)
-{
-
-	H5::Group group_to_write=groups_output[static_cast<size_t>(observables_types::SP_GF)][0];
-
-	double sign_td[4] = {    av_sign_time_displaced.re,    err_sign_time_displaced.re,    av_sign_time_displaced.im,    err_sign_time_displaced.im	};
-
-	hsize_t d1[1] = {4};
-	H5::DataSpace sp1(1, d1);//one dimensional aray of the size 4
-
-	H5::DataSet ds_sign =
-    group_to_write.createDataSet("av_sign_time_displaced", H5::PredType::NATIVE_DOUBLE, sp1);
-
-	ds_sign.write(sign_td, H5::PredType::NATIVE_DOUBLE);
-
-	/*
-	for(int k1=0; k1<LAT_QMC_current->Plat_general->N1; k1++)
-	for(int k2=0; k2<LAT_QMC_current->Plat_general->N2; k2++)
-	{
-		int true_index=check_if_in_k_values(&global_k_values_storage, k1,k2);
-		if(true_index<0)
-			continue;
-
-    	std::string gname = "K1_" + std::to_string(k1) + "_K2_" + std::to_string(k2);
-    	H5::Group kg = group_to_write.createGroup(gname);
-		
-
-		int Nt   = LAT_QMC_current->Nt;
-		int Norb = LAT_QMC_current->Plat_general->number_repeated_orbitals;
-
-		hsize_t dims[6] = { (hsize_t)Nt, 2, 2, (hsize_t)Norb, (hsize_t)Norb, 4 };
-		H5::DataSpace gf_space(6, dims);
-
-		std::vector<double> buffer(Nt * 2 * 2 * Norb * Norb * 4);
-
-		auto idx = [&](int t,int s0,int s,int o0,int o,int c){
-    		return (((((t*2+s0)*2+s)*Norb+o0)*Norb+o)*4+c);
-		};
-
-
-		for(int spin0=0; spin0< 2; spin0++)
-		for(int spin=0;  spin < 2; spin++)
-		for(int sublat0=0; sublat0< LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat0++)
-		for(int sublat=0;  sublat < LAT_QMC_current->Plat_general->number_repeated_orbitals; sublat++)
-		for(int time_GF=0; time_GF< LAT_QMC_current->Nt; time_GF++)
-		{
-			
-				complex current_GF_av, current_GF_err;
-				COMPUTE_AVERAGE_ERROR_SIGN(single_electron_GF[index_single_electron_GF(true_index,  spin0, spin, sublat0, sublat, time_GF)],sign_time_displaced, current_GF_av,  current_GF_err, flag_sign_choice);
-
-				complex current_GF_sign_av, current_GF_sign_err;
-				if(flag_sign_choice== sign_processing::signless || flag_sign_choice== sign_processing::full)
-				{
-					current_GF_sign_av=current_GF_av/av_sign_time_displaced;
-					current_GF_sign_err.re=sqrt( pow( current_GF_err.re/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.re*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
-					current_GF_sign_err.im=sqrt( pow( current_GF_err.im/av_sign_time_displaced.re  ,2.0) + pow( current_GF_av.im*err_sign_time_displaced.re/(av_sign_time_displaced.re*av_sign_time_displaced.re)  ,2.0) );
-				}
-				else
-				{
-					current_GF_sign_av=current_GF_av;
-					current_GF_sign_err.re= current_GF_err.re;
-					current_GF_sign_err.im= current_GF_err.im;
-				}
-
-				buffer[idx(time_GF,spin0,spin,sublat0,sublat,0)] =   current_GF_sign_av.re;
-       			 buffer[idx(time_GF,spin0,spin,sublat0,sublat,1)] =  current_GF_sign_err.re;
-       			 buffer[idx(time_GF,spin0,spin,sublat0,sublat,2)] = current_GF_sign_av.im;
-       			 buffer[idx(time_GF,spin0,spin,sublat0,sublat,3)] = current_GF_sign_err.im;
-				
-
-			
-		}
-
-		H5::DataSet ds = kg.createDataSet("GF_DATA", H5::PredType::NATIVE_DOUBLE, gf_space);
-    	ds.write(buffer.data(), H5::PredType::NATIVE_DOUBLE);
-	}
-		*/
-
-}	
-	
-	
-	;
-
-}
-#endif
 
 #endif

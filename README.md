@@ -38,7 +38,7 @@ Folder [`./examples/example_lattice `](./examples/example_lattice ) contains exa
 
 ## Third-party libraries
 
-The code needs BLAS, LAPACK, [GNU GSL](https://www.gnu.org/software/gsl/) and multithreaded [SuperLU](https://github.com/xiaoyeli/superlu_mt) libraries. For conveninence, archives with appropriate versions of those libraries are added in the [`./lib`](./lib) folder, and compilation of the libraries is added in `configure.sh` script. 
+The code needs BLAS, LAPACK, [GNU GSL](https://www.gnu.org/software/gsl/) and multithreaded [SuperLU](https://github.com/xiaoyeli/superlu_mt) libraries. For conveninence, archives with appropriate versions of those libraries are added in the [`./lib`](./lib) folder, and compilation of the libraries is added in `configure.sh` script. For optional hdf5 output, one needs serial hdf5 library with installed h5c++ compiler. HDF5 library is not included in the repository and should be installed separately. Enabling of hdf5 output is done via command line option `-hdf5` of `configure.sh` script (see below). 
 
 
 ## Installation

@@ -107,7 +107,7 @@ BIN_DIR:=./build/bin
 SOURCE_DIR:=./src
 
 #directory for .h files
-INCLUDE_DIR:=-I./include  -I$(GNU_GSL_DIR)/include   $(SUPERLU_INCLUDE)
+INCLUDE_DIR:=-I./include  -I$(GNU_GSL_DIR)/include   $(SUPERLU_INCLUDE) $(HDF5_INCLUDE)
 
 
 COMMON_SRC := $(filter-out $(SOURCE_DIR)/main.cpp $(SOURCE_DIR)/main_an_cont.cpp, $(wildcard $(SOURCE_DIR)/*.cpp))
